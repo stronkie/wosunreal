@@ -4,6 +4,9 @@ Intermediate/
 Saved/
 DerivedDataCache/
 Packaged/
+# the packaged game goes in Build/Windows - only the icon belongs on GitHub
+Build/Windows/*
+!Build/Windows/Application.ico
 *.zip
 build_log.txt
 build_game_log.txt

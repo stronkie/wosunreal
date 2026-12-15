@@ -8,3 +8,6 @@
   in the editor; find_unreal.bat finds UE 5.9 ... 5.5 (also in %USERPROFILE%\Epic Games).
 - 1.1b (2026-12-15) Maps Title / Village / Intro committed (made in UE 5.9). OPEN_IN_UNREAL.bat opens Unreal normally;
   make_maps.py only runs (headless, UnrealEditor-Cmd) when a map is missing.
+- 1.2 (2026-12-15) Saves: every coin saved at once, save reloaded from disk on the title screen, MEDALS screen also
+  shows your records (games played/finished, coins, best score, best time). Audio log lines + DEV "Sound test".
+  BUILD_GAME.bat: Shipping game in Build\Windows\<Project>.exe (+ zip), starts it when done.

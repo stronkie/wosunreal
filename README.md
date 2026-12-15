@@ -48,7 +48,8 @@ This repo is two things:
       (save: `Saved\SaveGames\StronkieSave.sav` + readable `Saved\StronkieSave\WoS2.json`)
 
 ## Make the Windows game
-Double-click **`BUILD_GAME.bat`** -> `WorldofStronkie2_PC_V0.1_Unreal_Windows.zip` next to it
+Double-click **`BUILD_GAME.bat`** (10-30 minutes) -> the game in **`Build\Windows\WoS2.exe`** (it starts by itself: intro > title > village)
+and `WorldofStronkie2_PC_V0.1_Unreal_Windows.zip` next to it
 (errors: send `build_game_log.txt`).
 
 ## Print kit

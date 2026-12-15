@@ -40,6 +40,7 @@ void UStronkieSave::SeedTable(const FString& Table)
 
 void UStronkieSave::Load()
 {
+	Data = FStronkieSaveData();
 	if (UGameplayStatics::DoesSaveGameExist(SlotName(), 0))
 	{
 		if (UStronkieSaveGame* G = Cast<UStronkieSaveGame>(UGameplayStatics::LoadGameFromSlot(SlotName(), 0)))
@@ -49,6 +50,7 @@ void UStronkieSave::Load()
 	}
 	Data.Game = GetDefault<UStronkieKitSettings>()->GameTitle;
 	SeedTable(GetDefault<UStronkieKitSettings>()->MainScoreTable);
+	UE_LOG(LogStronkie, Log, TEXT("Save loaded: %d medals, %d progress values, save file %s"), Data.Medals.Num(), Data.Progress.Num(), *JsonPath());
 }
 
 void UStronkieSave::Save()

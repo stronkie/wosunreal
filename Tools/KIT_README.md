@@ -1,4 +1,4 @@
-# Stronkie Soft Unreal Kit (v1.1)
+# Stronkie Soft Unreal Kit (v1.2)
 
 The Unreal version of Mark's Godot PC Kit: everything a Stronkie Soft Unreal game needs, so it is
 never rebuilt. Unreal Engine **5.6** (5.5 works too), C++ with Blueprint access.

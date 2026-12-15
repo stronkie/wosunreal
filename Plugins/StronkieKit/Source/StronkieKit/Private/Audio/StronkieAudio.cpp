@@ -24,6 +24,7 @@ bool UStronkieSynthComponent::Init(int32& SampleRate)
 		Mixer->SetRate(SampleRate);
 	}
 	if (Mixer.IsValid()) SampleRate = Mixer->GetRate();
+	UE_LOG(LogStronkie, Log, TEXT("Stronkie audio stream started: %d Hz stereo"), SampleRate);
 	return true;
 }
 
@@ -74,7 +75,11 @@ void UStronkieAudio::PlayMusic(const FString& File, bool bLoop, float FadeSecond
 		UE_LOG(LogStronkie, Warning, TEXT("Music not found: %s"), *Path);
 		return;
 	}
-	if (Mixer->PlayModule(Bytes.GetData(), Bytes.Num(), bLoop, FadeSeconds)) Playing = File;
+	if (Mixer->PlayModule(Bytes.GetData(), Bytes.Num(), bLoop, FadeSeconds))
+	{
+		Playing = File;
+		UE_LOG(LogStronkie, Log, TEXT("Music: %s"), *File);
+	}
 	else UE_LOG(LogStronkie, Warning, TEXT("Not a MOD file: %s"), *Path);
 }
 

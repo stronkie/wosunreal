@@ -135,6 +135,7 @@ void AStronkieTitleGameMode::BeginPlay()
 	Super::BeginPlay();
 	UStronkieSubsystem* K = Kit();
 	if (!K) return;
+	K->GetSave()->Load();   // what is on disk now (hi-scores, medals, progress)
 	FindOrSpawnSky();
 	FindOrSpawnWorld(SceneClass);
 	FlyCam = GetWorld()->SpawnActor<ACameraActor>(FVector(0, -3000, 900), FRotator(-14, 90, 0));
@@ -308,7 +309,12 @@ void AStronkiePlayGameMode::OnPickup(AStronkiePickup* Pickup)
 	if (bFinished) return;
 	++Coins;
 	AddScore(Pickup ? Pickup->Value : 100);
-	if (UStronkieSubsystem* K = Kit()) K->GetSave()->AwardMedal(TEXT("first_coin"));
+	if (UStronkieSubsystem* K = Kit())
+	{
+		UStronkieSave* Save = K->GetSave();
+		Save->SetProgress(TEXT("coins_total"), Save->GetProgress(TEXT("coins_total")) + 1);   // saved to disk right away
+		Save->AwardMedal(TEXT("first_coin"));
+	}
 	if (Coins >= CoinsTotal) FinishGame(true);
 }
 
@@ -447,8 +453,9 @@ void AStronkiePlayGameMode::FinishGame(bool bWon)
 		if (PlayTime < 120.f) Save->AwardMedal(TEXT("speedy"));
 		const int32 Best = Save->GetProgress(TEXT("best_time_seconds"), 0);
 		if (Best == 0 || PlayTime < Best) Save->SetProgress(TEXT("best_time_seconds"), FMath::CeilToInt(PlayTime), false);
+		Save->SetProgress(TEXT("games_won"), Save->GetProgress(TEXT("games_won")) + 1, false);
 	}
-	Save->SetProgress(TEXT("coins_total"), Save->GetProgress(TEXT("coins_total")) + Coins);
+	Save->SetProgress(TEXT("best_score"), FMath::Max(Save->GetProgress(TEXT("best_score")), Score));
 
 	const FString Table = GetDefault<UStronkieKitSettings>()->MainScoreTable;
 	TWeakObjectPtr<AStronkiePlayGameMode> Self(this);

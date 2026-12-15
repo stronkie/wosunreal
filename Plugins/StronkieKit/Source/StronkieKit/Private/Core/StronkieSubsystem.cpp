@@ -303,6 +303,17 @@ void UStronkieSubsystem::ShowMedals(TFunction<void()> OnClose)
 		const FString* When = SaveData->Data.Medals.Find(M.Id);
 		Rows.Add({ FString(When ? TEXT("[*]") : TEXT("[ ]")), M.Name, When ? *When : M.Description });
 	}
+	// your records (progress numbers saved by the game)
+	const FStronkieSaveData& D = SaveData->Data;
+	auto Num = [&D](const TCHAR* Key) { const int32* V = D.Progress.Find(Key); return V ? *V : 0; };
+	Rows.Add({ FString(), FString(), FString() });
+	Rows.Add({ FString(TEXT("")), FString(TEXT("YOUR RECORDS")), FString() });
+	Rows.Add({ FString(), FString(TEXT("Games played")), FString::FromInt(Num(TEXT("games_played"))) });
+	Rows.Add({ FString(), FString(TEXT("Games finished")), FString::FromInt(Num(TEXT("games_won"))) });
+	Rows.Add({ FString(), FString(TEXT("Coins collected")), FString::FromInt(Num(TEXT("coins_total"))) });
+	Rows.Add({ FString(), FString(TEXT("Best score")), FString::FromInt(Num(TEXT("best_score"))) });
+	const int32 Best = Num(TEXT("best_time_seconds"));
+	Rows.Add({ FString(), FString(TEXT("Best time")), Best > 0 ? FString::Printf(TEXT("%d:%02d"), Best / 60, Best % 60) : FString(TEXT("-")) });
 	const int32 Total = GetDefault<UStronkieKitSettings>()->Medals.Num();
 	TSharedRef<SStronkieTable> W = SNew(SStronkieTable)
 		.Title(FText::Format(LOCTEXT("MedTitle", "MEDALS  {0} / {1}"), SaveData->MedalCount(), Total))

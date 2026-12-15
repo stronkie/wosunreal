@@ -5,6 +5,7 @@
 #include "UI/StronkieUI.h"
 #include "UI/StronkieWidgets.h"
 #include "Save/StronkieSaveGame.h"
+#include "Audio/StronkieAudio.h"
 #include "Player/StronkieCharacter.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
@@ -132,6 +133,13 @@ void UStronkieDevMenu::Rebuild()
 		It.OnAdjust = [K](int32) { if (K.IsValid()) K->ToggleCamera(); };
 		Items.Add(It);
 	}
+	Items.Add(FStronkieMenuItem(LOCTEXT("DevSound", "Sound test (coin + medal)"), [K]()
+	{
+		if (!K.IsValid()) return;
+		K->GetAudio()->PlaySfx(TEXT("coin"));
+		K->GetAudio()->PlaySfx(TEXT("medal"), 0.8f, 0.f, 1.f);
+		K->GetUI()->ShowMessage(FString::Printf(TEXT("MUSIC: %s"), K->GetAudio()->CurrentMusic().IsEmpty() ? TEXT("none") : *K->GetAudio()->CurrentMusic()), FLinearColor::White, 2.f);
+	}));
 	Items.Add(FStronkieMenuItem(LOCTEXT("DevMedals", "Give all medals"), [K]()
 	{
 		if (!K.IsValid()) return;
