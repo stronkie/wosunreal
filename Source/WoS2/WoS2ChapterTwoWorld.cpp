@@ -9,6 +9,7 @@
 #define FVP_MESH(Sub, Name) TEXT("/Game/Fantastic_Village_Pack/meshes/" Sub "/" Name)
 #define DUN(Sub, Name) TEXT("/Game/Stylised_Dungeon_Pack/Meshes/" Sub "/" Name)
 #define FROST(Name) TEXT("/Game/Frostscape/Meshes/" Name)
+#define FROST_TEX(Name) TEXT("/Game/Frostscape/Textures/" Name)
 
 namespace
 {
@@ -141,9 +142,14 @@ void AWoS2ChapterOneWorld::ChapterTwoVillage()
 void AWoS2ChapterOneWorld::Plateau()
 {
 	// snow ground, its edge, snowy hemlocks and rocks, cliffs and peaks all round
-	AddBox(PlateauC + FVector(0, 0, -50), FVector(17000, 17000, 100), SnowCol);
-	for (int32 i = 0; i < 40; ++i)   // soft snow drifts
-		AddSphere(PlateauC + FVector(FMath::FRandRange(-7000.f, 7000.f), FMath::FRandRange(-7000.f, 7000.f), 0), FVector(FMath::FRandRange(400.f, 900.f), FMath::FRandRange(300.f, 700.f), 80), SnowCol * 1.02f, false);
+	// snow land to the horizon (it starts where the green land ends), soft snow drifts
+	BeginTexture(FROST_TEX("T_Snow_BaseColor"), 600.f);
+	AddBox(PlateauC + FVector(0, 0, -100), FVector(46000, 46000, 200), FLinearColor(1.f, 1.f, 1.f));
+	EndTexture();
+	KeepClear(TempleC + FVector(0, -200, 0), 2800.f);
+	KeepClear(LedgeC, 1500.f);
+	KeepClear(IceC, 1900.f);
+	Mounds(PlateauC, 7000, 26, true);
 	const float E = 7900.f;
 	AddInvisibleWall(PlateauC + FVector(0, -E, 500), FVector(2 * E, 60, 3000), FRotator::ZeroRotator);
 	AddInvisibleWall(PlateauC + FVector(0, E, 500), FVector(2 * E, 60, 3000), FRotator::ZeroRotator);
@@ -158,8 +164,7 @@ void AWoS2ChapterOneWorld::Plateau()
 		if (!AddMesh(Hemlocks[i % 6], P, FVector(0, 0, R.FRandRange(700.f, 1300.f)), R.FRandRange(0.f, 360.f), true, EFit::Height))
 		{
 			AddCylinder(P + FVector(0, 0, 100), 50, 200, Wood2);
-			AddCone(P + FVector(0, 0, 500), 420, 700, FLinearColor(0.12f, 0.25f, 0.18f), false);
-			AddCone(P + FVector(0, 0, 720), 260, 300, SnowCol, false);
+			AddSphere(P + FVector(0, 0, 600), FVector(420, 420, 800), FLinearColor(0.12f, 0.25f, 0.18f), false);
 		}
 	}
 	for (int32 i = 0; i < 26; ++i)
@@ -167,7 +172,7 @@ void AWoS2ChapterOneWorld::Plateau()
 		const FVector P = PlateauC + FVector(R.FRandRange(-7000.f, 7000.f), R.FRandRange(-7000.f, 7000.f), 0);
 		if (FVector::Dist2D(P, TempleC) < 2800.f || FVector::Dist2D(P, LedgeC) < 1300.f || FVector::Dist2D(P, IceC) < 1900.f) continue;
 		const float S = R.FRandRange(120.f, 380.f);
-		if (!AddMesh(Rocks[i % 6], P - FVector(0, 0, S * 0.25f), FVector(S, S, S), R.FRandRange(0.f, 360.f), true, EFit::Uniform))
+		if (!AddMesh(Rocks[i % 6], P - FVector(0, 0, S * 0.35f), FVector(S, S, S), R.FRandRange(0.f, 360.f), true, EFit::Uniform, R.FRandRange(-12.f, 12.f), R.FRandRange(-12.f, 12.f)))
 			AddSphere(P, FVector(S, S * 0.8f, S * 0.6f), FLinearColor(0.5f, 0.5f, 0.55f));
 	}
 	// the Crystal Mountains all round: cliffs close by, high snowy peaks behind
@@ -176,20 +181,29 @@ void AWoS2ChapterOneWorld::Plateau()
 		const float A = i * 22.5f;
 		if (A > 235.f && A < 305.f) continue;   // the pass in the south: the glider comes in this way
 		const FVector P = PlateauC + FRotator(0, A, 0).RotateVector(FVector(9800, 0, 0));
-		if (!AddMesh(Cliffs[i % 4], P - FVector(0, 0, 300), FVector(5000, 5000, 4200), A + 180.f, false, EFit::Uniform))
-			AddCone(P + FVector(0, 0, 1800), 5000, 4000, FLinearColor(0.42f, 0.44f, 0.52f), false);
-		const FVector Q = PlateauC + FRotator(0, A + 11.f, 0).RotateVector(FVector(19000, 0, 0));
-		AddCone(Q + FVector(0, 0, 4500), 13000, 10000, FLinearColor(0.38f, 0.4f, 0.5f), false);
-		AddCone(Q + FVector(0, 0, 8300), 4600, 2600, SnowCol, false);
+		if (!AddMesh(Cliffs[i % 4], P - FVector(0, 0, 400), FVector(5000, 5000, 5000), A + 180.f + R.FRandRange(-20.f, 20.f), false, EFit::Uniform))
+			AddSphere(P + FVector(0, 0, 1200), FVector(5000, 4000, 3600), FLinearColor(0.42f, 0.44f, 0.52f), false);
+		// high mountains behind, standing on the snow land, pines at their feet
+		const FVector Q = PlateauC + FRotator(0, A + 11.f, 0).RotateVector(FVector(R.FRandRange(16000.f, 20000.f), 0, 0));
+		const float QS = R.FRandRange(11000.f, 16000.f);
+		AddMeshI(Cliffs[(i + 2) % 4], Q - FVector(0, 0, QS * 0.08f), FVector(QS, QS, QS), R.FRandRange(0.f, 360.f), false, EFit::Uniform);
+		for (int32 k = 0; k < 6; ++k)
+		{
+			const FVector H = Q + FRotator(0, R.FRandRange(0.f, 360.f), 0).RotateVector(FVector(R.FRandRange(QS * 0.45f, QS * 0.7f), 0, 0));
+			AddMeshI(Hemlocks[R.RandRange(0, 5)], H - FVector(0, 0, 10), FVector(0, 0, R.FRandRange(1100.f, 2000.f)), R.FRandRange(0.f, 360.f), false, EFit::Height);
+		}
 	}
 	// glowing sky crystals on the high ridges (why they are the Crystal Mountains)
 	for (int32 i = 0; i < 10; ++i)
 	{
 		const FVector P = PlateauC + FRotator(0, i * 36.f + 8.f, 0).RotateVector(FVector(8600, 0, 0)) + FVector(0, 0, 900);
 		BeginGlow(1.6f, 0.3f);
-		AddCone(P, 160, 520, i % 2 ? FLinearColor(0.5f, 0.75f, 1.f) : FLinearColor(0.75f, 0.55f, 1.f), false);
+		for (int32 k = 0; k < 3; ++k)   // a cluster of tilted crystal prisms
+			AddBox(P + FVector(R.FRandRange(-60.f, 60.f), R.FRandRange(-60.f, 60.f), 0), FVector(90, 90, k == 0 ? 520.f : 300.f), i % 2 ? FLinearColor(0.5f, 0.75f, 1.f) : FLinearColor(0.75f, 0.55f, 1.f), FRotator(R.FRandRange(-20.f, 20.f), R.FRandRange(0.f, 90.f), R.FRandRange(-20.f, 20.f)), false);
 		EndGlow();
 	}
+	// snowy bushes and ferns in loose clumps, a few rocks in the snow
+	ScatterPlants(PlateauC, 7200, 380, 6060, 1.f, true);
 	AddZone(TEXT("snow"), PlateauC, 9500.f, 4000.f);
 }
 
@@ -197,11 +211,20 @@ void AWoS2ChapterOneWorld::Ledge()
 {
 	// the glider lands here: Vex's old tent, a FOR SALE sign, Bix's DO NOT SHOUT sign, huge footprints
 	const FVector L = LedgeC;
-	AddCylinder(L + FVector(0, -900, -60), 2600, 120, FLinearColor(0.5f, 0.5f, 0.56f));   // the rocky lip of the ledge
+	// the rocky lip of the ledge: rocks half in the snow
+	for (int32 i = 0; i < 9; ++i)
+	{
+		const FVector P = L + FVector(-1300 + i * 330, -1900 + (i % 3) * 120, 0);
+		const float S = 350.f + (i * 97 % 5) * 60.f;
+		AddMesh(Rocks[i % 6], P - FVector(0, 0, S * 0.35f), FVector(S, S, S), i * 47.f, true, EFit::Uniform, (i % 3) * 6.f, (i % 2) * 8.f);
+	}
+	// Vex's old A-frame tent (two canvas sides, a back, a dark opening)
 	const FVector Tent = L + FVector(-800, 600, 0);
-	AddCone(Tent + FVector(0, 0, 130), 420, 260, FLinearColor(0.2f, 0.32f, 0.22f));
-	AddBox(Tent + FVector(160, 0, 70), FVector(30, 120, 140), Dark, FRotator::ZeroRotator, false);   // the opening
-	AddCone(Tent + FVector(0, 0, 250), 200, 60, SnowCol, false);
+	for (int32 s = -1; s <= 1; s += 2)
+		AddBox(Tent + FVector(0, s * 95, 110), FVector(380, 14, 260), FLinearColor(0.2f, 0.32f, 0.22f), FRotator(0, 0, s * 36.f));
+	AddBox(Tent + FVector(-185, 0, 95), FVector(12, 250, 180), FLinearColor(0.18f, 0.28f, 0.2f), FRotator::ZeroRotator, false);
+	AddBox(Tent + FVector(186, 0, 70), FVector(6, 110, 130), Dark, FRotator::ZeroRotator, false);   // the opening
+	AddBox(Tent + FVector(0, 0, 222), FVector(390, 60, 14), SnowCol, FRotator::ZeroRotator, false);  // snow on the ridge
 	if (!AddMesh(FVP_MESH("props/deco", "SM_PROP_sign_02"), Tent + FVector(260, -260, 0), FVector(0, 0, 160), 0.f, true, EFit::Height))
 		AddCylinder(Tent + FVector(260, -260, 70), 10, 140, Wood2);
 	AddSign(Tent + FVector(275, -260, 140), FRotator(0, 0, 0), FVector2D(120, 50), TEXT("FOR SALE\nslightly evil"), FLinearColor(0.7f, 0.05f, 0.05f), FLinearColor(0.95f, 0.92f, 0.82f));
@@ -229,11 +252,17 @@ void AWoS2ChapterOneWorld::IceCave()
 	{
 		const float A = i * (360.f / 22.f);
 		if (A > 245.f && A < 295.f) continue;   // the way in (south)
-		const FVector P = C + FRotator(0, A, 0).RotateVector(FVector(1350, 0, 0));
-		if (!AddMesh(Rocks[i % 6], P - FVector(0, 0, 100), FVector(800, 700, 1000), A, true, EFit::Stretch))
-			AddSphere(P + FVector(0, 0, 400), FVector(800, 700, 1000), FLinearColor(0.55f, 0.6f, 0.7f));
+		for (int32 Row = 0; Row < 2; ++Row)   // piled rocks (natural shape, never stretched)
+		{
+			const FVector P = C + FRotator(0, A + Row * 7.f, 0).RotateVector(FVector(Row == 0 ? 1450.f : 1300.f, 0, 0));
+			const float S = Row == 0 ? 1150.f + (i % 3) * 120.f : 950.f + (i % 4) * 80.f;
+			if (!AddMeshI(Rocks[(i + Row) % 6], FVector(P.X, P.Y, Row == 0 ? -250.f : 600.f), FVector(S, S, S), A * 3.7f + Row * 90.f, true, EFit::Uniform, (i % 5) * 4.f - 8.f, (i % 3) * 5.f - 5.f))
+				AddSphere(P + FVector(0, 0, 400), FVector(S, S * 0.8f, S), FLinearColor(0.55f, 0.6f, 0.7f));
+		}
 	}
-	AddSphere(C + FVector(0, 0, 1000), FVector(3000, 3000, 900), FLinearColor(0.45f, 0.55f, 0.7f));   // roof
+	BeginTexture(FROST_TEX("T_Rocks_Basecolor"), 500.f);
+	AddSphere(C + FVector(0, 0, 1000), FVector(3200, 3200, 950), FLinearColor(0.6f, 0.68f, 0.8f));   // roof
+	EndTexture();
 	AddCylinder(C + FVector(0, 0, 2), 2600, 6, FLinearColor(0.75f, 0.88f, 1.f));                      // blue ice floor
 	AddTiled(DUN("Floors", "SM_Stone_Floor_3x3"), C + FVector(0, 300, 6), FVector(1000, 1000, 4), 0.f, false);
 	// icicles hanging from the roof + blue ice walls
@@ -241,7 +270,8 @@ void AWoS2ChapterOneWorld::IceCave()
 	{
 		const FVector P = C + FRotator(0, i * 15.f, 0).RotateVector(FVector(FMath::FRandRange(500.f, 1050.f), 0, 0)) + FVector(0, 0, 700);
 		BeginGlow(0.8f, 0.2f);
-		AddShape(EStronkieShape::Cone, P, FVector(40, 40, FMath::FRandRange(120.f, 260.f)), FRotator(180, 0, 0), Ice, false);
+		const float IH = FMath::FRandRange(120.f, 260.f);
+		AddBox(P - FVector(0, 0, IH * 0.4f), FVector(22, 22, IH), Ice, FRotator(FMath::FRandRange(-6.f, 6.f), i * 31.f, 45.f), false);   // an icicle
 		EndGlow();
 	}
 	for (int32 i = 0; i < 6; ++i)
@@ -313,7 +343,8 @@ void AWoS2ChapterOneWorld::Temple()
 	for (const FVector& Corner : { FVector(X0, Y0, 0), FVector(X1, Y0, 0), FVector(X0, Y1, 0), FVector(X1, Y1, 0) })
 	{
 		BeginGlow(1.4f, 0.25f);
-		AddCone(Corner + FVector(0, 0, Hh + 450), 260, 900, FLinearColor(0.85f, 0.9f, 1.f), false);
+		AddBox(Corner + FVector(0, 0, Hh + 420), FVector(150, 150, 840), FLinearColor(0.85f, 0.9f, 1.f), FRotator(0, 45, 0), false);   // crystal spire
+		AddBox(Corner + FVector(60, 40, Hh + 200), FVector(80, 80, 380), FLinearColor(0.75f, 0.85f, 1.f), FRotator(14, 20, 8), false);
 		EndGlow();
 	}
 	if (!AddPanel(DUN("Portals", "SM_Stone_Portal_Complete_A"), FVector(T.X, Y0 - 60, 30), 760, 820, -90.f, false))
@@ -330,7 +361,7 @@ void AWoS2ChapterOneWorld::Temple()
 	EndGroup();
 	BeginGlow(3.f, 0.4f);
 	for (int32 p = 0; p < 5; ++p)   // the star lock
-		AddShape(EStronkieShape::Cone, FVector(T.X, Y0 - 50, 330) + FRotator(0, 0, p * 72.f).RotateVector(FVector(0, 0, 28)), FVector(22, 8, 34), FRotator(0, 0, p * 72.f), FLinearColor(1.f, 0.95f, 0.7f), false);
+		AddShape(EStronkieShape::Box, FVector(T.X, Y0 - 50, 330) + FRotator(0, 0, p * 72.f).RotateVector(FVector(0, 0, 28)), FVector(18, 8, 34), FRotator(0, 0, p * 72.f), FLinearColor(1.f, 0.95f, 0.7f), false);
 	EndGlow();
 	AddPointLight(FVector(T.X, Y0 - 150, 340), FLinearColor(0.8f, 0.9f, 1.f), 300.f, 900.f, 2);
 
@@ -358,7 +389,7 @@ void AWoS2ChapterOneWorld::Temple()
 	for (int32 s = -1; s <= 1; s += 2) AddBox(On(2) + FVector(22, s * 9, 18), FVector(18, 4, 4), Brass, FRotator::ZeroRotator, false);
 	// all 16 star fragments
 	BeginGlow(2.5f, 0.3f);
-	for (int32 k = 0; k < 16; ++k) AddShape(EStronkieShape::Cone, On(3) + FVector((k % 4 - 1.5f) * 18, (k / 4 - 1.5f) * 18, 8), FVector(10, 10, 16), FRotator::ZeroRotator, FLinearColor(1.f, 0.9f, 0.5f), false);
+	for (int32 k = 0; k < 16; ++k) AddShape(EStronkieShape::Sphere, On(3) + FVector((k % 4 - 1.5f) * 18, (k / 4 - 1.5f) * 18, 8), FVector(10, 10, 16), FRotator::ZeroRotator, FLinearColor(1.f, 0.9f, 0.5f), false);
 	EndGlow();
 	// Edmund's portrait
 	AddBox(FVector(X0 + 40, Y0 + 320 + 4 * 230, 300), FVector(10, 160, 200), Brass, FRotator::ZeroRotator, false);

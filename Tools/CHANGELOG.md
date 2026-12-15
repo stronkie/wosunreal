@@ -51,6 +51,12 @@
   spawn is checked: never inside walls / objects / "nospawn" zones (fountain) - the nearest safe ground is used,
   a save inside the fountain goes to the safe spawn spot. DEV menu: "Unstuck - Teleport to ...". Hold R3 (right
   stick in) or F9 for 3 s: back to the last safe place. Chapters in a row, "fly" action, outfits ("looks").
+- 1.7 (2026-12-15) Real-looking worlds: BeginTexture/EndTexture (grass, gravel, paving, stone, snow textures from the
+  packs, tiled in world space via M_StronkieWorldTex), AddMeshI (pack meshes drawn instanced: thousands of trees,
+  plants, rocks), AddPath (smooth curved paths through points, never straight), house blueprints sized by their
+  meshes only (all houses show at the right size), TitleWorldClass setting (the title shows the game's own world),
+  light haze instead of thick fog, warm sun. make_assets v2 makes the textured materials and marks the pack
+  materials for instancing (OPEN_IN_UNREAL.bat runs it once).
 # World of Stronkie 2 - changelog
 - 0.4 (2026-12-15) Chapter One Adventure "The Festival of Two Moons": 3D point-and-click, coin game removed.
   Landing Meadow (STARRAVEN, red mushroom), Village Square (fountain, Old Well, Gobbo's stall, festival lanterns +
@@ -71,3 +77,12 @@
   Packs: FANTASTIC Village Pack (houses, well, market stall, watchtower, trees, lamps, boards, props), Stylised Dungeon
   Pack (library, temple, museum, lab, Crystal Cave stones), Frostscape (snowy hemlocks, rocks, cliffs). The Pilot wears
   his orange flight jacket. Fountain rim low (walk out any time); Resume never starts inside the fountain.
+- 0.5.1 (2026-12-15) Every outdoor place rebuilt with the packs. Village: 7 houses in a U around a paving-stone square,
+  doors to the fountain, name signs for Elder Zooma and Bix (junk pile), benches, street lamps, carts, barrels, hay,
+  clotheslines, flower pots, signposts, bunting high up on tall poles; the GRAND THEFT GLIDER poster and the notice
+  board stand south of the fountain, facing the start spot, nothing in front. Curved gravel paths. Land to the
+  horizon (grass texture, gentle hills), tree clusters, grass/fern/bush clumps, rocks half in the ground, fallen
+  logs, mountains standing on the land. The gorge is a real canyon: rock walls on the canyon floor, a river,
+  no void. Crystal Cave of piled rocks with crystal prisms. Crystal Mountains: snow land to the horizon, real
+  mountains, A-frame tent, ice cave of piled rocks. No cones, no purple sphere rows, nothing floating.
+  Puzzles, spots, dialogue, saves, tributes, medals and DEV menu unchanged.

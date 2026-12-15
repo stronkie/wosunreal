@@ -8,7 +8,7 @@
 STRONKIEKIT_API DECLARE_LOG_CATEGORY_EXTERN(LogStronkie, Log, All);
 
 /** Kit version - raise it (and add a line to CHANGELOG.md) when the kit changes. */
-#define STRONKIE_KIT_VERSION TEXT("1.6")
+#define STRONKIE_KIT_VERSION TEXT("1.7")
 
 class FStronkieKitModule : public IModuleInterface
 {

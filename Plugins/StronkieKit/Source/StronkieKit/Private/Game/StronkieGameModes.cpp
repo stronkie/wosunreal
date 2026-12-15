@@ -151,6 +151,7 @@ void AStronkieTitleGameMode::BeginPlay()
 	if (!K) return;
 	K->GetSave()->Load();   // what is on disk now (hi-scores, medals, progress)
 	FindOrSpawnSky();
+	if (UClass* TW = GetDefault<UStronkieKitSettings>()->TitleWorldClass.TryLoadClass<AStronkieWorldBuilder>()) SceneClass = TW;
 	SpawnAlive(FindOrSpawnWorld(SceneClass), false);
 	// Mark stands on the square + a few coins: nice on the title, and their shaders get
 	// compiled now (behind the intro / loading screen), so the game itself does not stutter.

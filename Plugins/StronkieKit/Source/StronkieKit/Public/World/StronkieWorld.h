@@ -157,6 +157,14 @@ public:
 	UStaticMeshComponent* AddPanel(const TCHAR* Path, const FVector& Bottom, float Width, float Height, float FaceYaw, bool bCollision = true);
 	/** Moves a named spot onto whatever is under it (a tower platform, a hill ...). */
 	void SnapSpotToGround(FName Name, float Above = 50.f);
+	/** Like AddMesh, but drawn instanced (thousands of trees, plants, rocks for the price of one). */
+	bool AddMeshI(const TCHAR* Path, const FVector& Bottom, const FVector& Size, float Yaw, bool bCollision = false, EFit Fit = EFit::Height, float Pitch = 0.f, float Roll = 0.f);
+	/** Everything between BeginTexture / EndTexture gets a texture (grass, dirt, paving stones, snow, stone).
+	 *  bWorld: tiled in world space every Tile cm (ground, paths); else the shape's own UVs x Tile. */
+	void BeginTexture(const TCHAR* TexturePath, float Tile = 400.f, bool bWorld = true) { CurrentTex = TexturePath; CurrentTile = Tile; bCurrentWorldTex = bWorld; }
+	void EndTexture() { CurrentTex.Reset(); }
+	/** A curved path through the points (smooth, never a straight ruler line), made of overlapping discs. */
+	void AddPath(const TArray<FVector>& Points, float Width, const FLinearColor& Color, float Wobble = 0.18f);
 	/** Flat picture in the world (painting, poster) from Content/StronkieData/Art/<File>. Size in cm. */
 	void AddPicture(const FVector& Loc, const FRotator& Rot, const FVector2D& Size, const FString& File);
 	/** Sign with text (shop sign, poster title). */
@@ -228,6 +236,13 @@ private:
 	UPROPERTY(Transient) TMap<FString, TObjectPtr<UStaticMesh>> PackMeshes;
 	TSet<FString> MissingPack;
 	UStaticMesh* PackMesh(const TCHAR* Path);
+	bool FitTransform(UStaticMesh* M, const FVector& Bottom, const FVector& Size, float Yaw, EFit Fit, float Pitch, float Roll, FTransform& Out) const;
+	FString CurrentTex;
+	float CurrentTile = 400.f;
+	bool bCurrentWorldTex = true;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> WorldTexMaterial;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> UVTexMaterial;
+	UPROPERTY(Transient) TMap<FString, TObjectPtr<UInstancedStaticMeshComponent>> PackBatches;
 	int32 Parts = 0;
 	bool bBuilt = false;
 };

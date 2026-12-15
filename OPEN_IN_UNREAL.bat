@@ -34,11 +34,11 @@ echo Making the maps Title, Village and Intro - one time only, please wait ...
 if not exist "%~dp0Content\Maps\Title.umap" echo Maps could not be made - send Claude the file make_maps_log.txt
 
 :assets
-rem The kit's own small assets (the glow material for stars, fireflies, crystals) - one time only.
-if exist "%~dp0Content\StronkieKit\M_StronkieGlow.uasset" goto launch
-echo Making the kit's glow material - one time only, please wait ...
+rem The kit's own small assets (glow + ground materials) and the packs' instancing - one time only.
+if exist "%~dp0Saved\StronkieKit\assets_v2.done" goto launch
+echo Making the kit's materials (glow, ground textures) and preparing the asset packs - one time only, a few minutes ...
 "%UE%\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "%PROJ%" -ExecutePythonScript="%~dp0Tools\unreal\make_assets.py" -unattended -nosplash -nop4 > "%~dp0make_assets_log.txt" 2>&1
-if not exist "%~dp0Content\StronkieKit\M_StronkieGlow.uasset" echo Glow material could not be made - send Claude the file make_assets_log.txt (the game still works)
+if not exist "%~dp0Saved\StronkieKit\assets_v2.done" echo Kit materials could not be made - send Claude the file make_assets_log.txt (the game still works)
 
 :launch
 echo Starting Unreal ...

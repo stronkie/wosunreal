@@ -17,8 +17,8 @@
 #include "Components/PointLightComponent.h"
 #include "Components/WidgetComponent.h"
 #include "Engine/Texture2D.h"
-#include "ImageUtils.h"
 #include "Misc/Paths.h"
+#include "ImageUtils.h"
 #include "Widgets/Images/SImage.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Text/STextBlock.h"
@@ -36,9 +36,9 @@ AStronkieSky::AStronkieSky()
 	Sun->SetupAttachment(RootComponent);
 	Sun->SetMobility(EComponentMobility::Movable);
 	Sun->SetIntensity(8.f);
-	Sun->SetLightColor(FLinearColor(1.f, 0.95f, 0.86f));
+	Sun->SetLightColor(FLinearColor(1.f, 0.9f, 0.76f));   // warm sunlight
 	Sun->SetAtmosphereSunLight(true);
-	Sun->SetDynamicShadowDistanceMovableLight(9000.f);
+	Sun->SetDynamicShadowDistanceMovableLight(12000.f);
 	Sun->SetDynamicShadowCascades(3);
 	Sun->SetRelativeRotation(FRotator(-42.f, 35.f, 0.f));
 
@@ -53,9 +53,9 @@ AStronkieSky::AStronkieSky()
 
 	Fog = CreateDefaultSubobject<UExponentialHeightFogComponent>(TEXT("Fog"));
 	Fog->SetupAttachment(RootComponent);
-	Fog->SetFogDensity(0.006f);
-	Fog->SetFogHeightFalloff(0.25f);
-	Fog->SetStartDistance(2500.f);
+	Fog->SetFogDensity(0.0015f);   // light haze: far mountains stay visible
+	Fog->SetFogHeightFalloff(0.2f);
+	Fog->SetStartDistance(6000.f);
 	CaptureFrames = 3;
 }
 
@@ -75,15 +75,15 @@ void AStronkieSky::SetNight(bool bNight)
 		Sun->SetIntensity(0.8f);
 		Sun->SetLightColor(FLinearColor(0.55f, 0.65f, 1.f));
 		SkyLight->SetIntensity(0.35f);
-		Fog->SetFogDensity(0.012f);
+		Fog->SetFogDensity(0.004f);
 	}
 	else
 	{
 		Sun->SetWorldRotation(DaySun);
 		Sun->SetIntensity(8.f);
-		Sun->SetLightColor(FLinearColor(1.f, 0.95f, 0.86f));
+		Sun->SetLightColor(FLinearColor(1.f, 0.9f, 0.76f));
 		SkyLight->SetIntensity(1.2f);
-		Fog->SetFogDensity(0.006f);
+		Fog->SetFogDensity(0.0015f);
 	}
 	CaptureFrames = 2;
 }
@@ -270,6 +270,8 @@ void AStronkieWorldBuilder::ClearBuilt()
 	AliveComps.Reset();
 	for (UStaticMeshComponent* C : PackComps) if (C) C->DestroyComponent();
 	PackComps.Reset();
+	for (auto& Pair : PackBatches) if (Pair.Value) Pair.Value->DestroyComponent();
+	PackBatches.Reset();
 	for (AActor* A : PackActors) if (A) A->Destroy();
 	PackActors.Reset(); GroupOfActor.Reset();
 	SwayBatches.Reset(); SwayOfBatch.Reset(); PulseMats.Reset(); AliveLights.Reset(); Waters.Reset(); Jets.Reset(); Zones.Reset();
@@ -290,7 +292,7 @@ UInstancedStaticMeshComponent* AStronkieWorldBuilder::GetBatch(EStronkieShape Sh
 {
 	const FColor C = Color.ToFColor(false);
 	if (CurrentSway > 0.f) bCollision = false;   // swaying plants are never solid
-	const FString Key = FString::Printf(TEXT("%d_%02x%02x%02x_%d_%s_s%.1f_g%.1f_%.2f"), (int32)Shape, C.R, C.G, C.B, bCollision ? 1 : 0, *CurrentGroup.ToString(), CurrentSway, CurrentGlow, CurrentPulse);
+	const FString Key = FString::Printf(TEXT("%d_%02x%02x%02x_%d_%s_s%.1f_g%.1f_%.2f_t%s%.0f%d"), (int32)Shape, C.R, C.G, C.B, bCollision ? 1 : 0, *CurrentGroup.ToString(), CurrentSway, CurrentGlow, CurrentPulse, *CurrentTex, CurrentTile, bCurrentWorldTex ? 1 : 0);
 	if (TObjectPtr<UInstancedStaticMeshComponent>* Found = Batches.Find(Key)) return *Found;
 
 	UInstancedStaticMeshComponent* ISM = NewObject<UInstancedStaticMeshComponent>(this, NAME_None, RF_Transient | RF_TextExportTransient);
@@ -299,8 +301,26 @@ UInstancedStaticMeshComponent* AStronkieWorldBuilder::GetBatch(EStronkieShape Sh
 	ISM->SetStaticMesh(Meshes[(int32)Shape]);
 	if (CurrentGlow > 0.f && !GlowMaterial) GlowMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/StronkieKit/M_StronkieGlow.M_StronkieGlow"));
 	const bool bGlow = CurrentGlow > 0.f && GlowMaterial;
-	UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(bGlow ? GlowMaterial.Get() : BaseMaterial.Get(), this);
+	// textured shapes (grass, dirt, paving, snow, stone) - plain colour when the texture or material is missing
+	UTexture* Tex = nullptr;
+	UMaterialInterface* TexMat = nullptr;
+	if (!bGlow && !CurrentTex.IsEmpty())
+	{
+		FString TP = CurrentTex;
+		if (!TP.Contains(TEXT("."))) TP += TEXT(".") + FPaths::GetBaseFilename(TP);
+		Tex = LoadObject<UTexture>(nullptr, *TP, nullptr, LOAD_NoWarn | LOAD_Quiet);
+		if (bCurrentWorldTex && !WorldTexMaterial) WorldTexMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/StronkieKit/M_StronkieWorldTex.M_StronkieWorldTex"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		if (!bCurrentWorldTex && !UVTexMaterial) UVTexMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/StronkieKit/M_StronkieTex.M_StronkieTex"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		TexMat = bCurrentWorldTex ? WorldTexMaterial.Get() : UVTexMaterial.Get();
+		if (!Tex || !TexMat) { Tex = nullptr; TexMat = nullptr; }
+	}
+	UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(bGlow ? GlowMaterial.Get() : (TexMat ? TexMat : BaseMaterial.Get()), this);
 	M->SetVectorParameterValue(TEXT("Color"), Color);
+	if (TexMat)
+	{
+		M->SetTextureParameterValue(TEXT("Tex"), Tex);
+		M->SetScalarParameterValue(bCurrentWorldTex ? TEXT("Tile") : TEXT("UVScale"), CurrentTile);
+	}
 	if (bGlow)
 	{
 		M->SetScalarParameterValue(TEXT("Glow"), CurrentGlow);
@@ -377,6 +397,78 @@ UStaticMeshComponent* AStronkieWorldBuilder::AddPanel(const TCHAR* Path, const F
 	return AddMesh(Path, Bottom, bThinX ? FVector(0.f, Width, Height) : FVector(Width, 0.f, Height), Yaw, bCollision, EFit::Uniform);
 }
 
+bool AStronkieWorldBuilder::FitTransform(UStaticMesh* M, const FVector& Bottom, const FVector& Size, float Yaw, EFit Fit, float Pitch, float Roll, FTransform& Out) const
+{
+	const FBox B = M->GetBoundingBox();
+	const FVector Ext = B.GetSize().ComponentMax(FVector(1.f));
+	FVector S(1.f);
+	if (Fit == EFit::Native) S = FVector(Size.X > 0.f ? Size.X : 1.f);
+	else if (Fit == EFit::Height) S = FVector(Size.Z / Ext.Z);
+	else
+	{
+		float U = 1e9f;
+		for (int32 a = 0; a < 3; ++a) if (Size[a] > 0.f) U = FMath::Min(U, Size[a] / Ext[a]);
+		if (U > 1e8f) U = 1.f;
+		S = FVector(U);
+		if (Fit == EFit::Stretch) for (int32 a = 0; a < 3; ++a) if (Size[a] > 0.f) S[a] = Size[a] / Ext[a];
+	}
+	const FRotator R(Pitch, Yaw, Roll);
+	const FVector LocalFoot(B.GetCenter().X, B.GetCenter().Y, B.Min.Z);
+	Out = FTransform(R, Bottom - R.RotateVector(LocalFoot * S), S);
+	return true;
+}
+
+bool AStronkieWorldBuilder::AddMeshI(const TCHAR* Path, const FVector& Bottom, const FVector& Size, float Yaw, bool bCollision, EFit Fit, float Pitch, float Roll)
+{
+	UStaticMesh* M = PackMesh(Path);
+	if (!M) return false;
+	const FString Key = FString::Printf(TEXT("%s_%d_%s"), Path, bCollision ? 1 : 0, *CurrentGroup.ToString());
+	UInstancedStaticMeshComponent* ISM = nullptr;
+	if (TObjectPtr<UInstancedStaticMeshComponent>* Found = PackBatches.Find(Key)) ISM = Found->Get();
+	if (!ISM)
+	{
+		ISM = NewObject<UInstancedStaticMeshComponent>(this, NAME_None, RF_Transient | RF_TextExportTransient);
+		ISM->SetupAttachment(RootComponent);
+		ISM->SetMobility(EComponentMobility::Movable);
+		ISM->SetStaticMesh(M);
+		ISM->SetCanEverAffectNavigation(false);
+		if (bCollision) { ISM->SetCollisionProfileName(TEXT("BlockAll")); ISM->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics); }
+		else { ISM->SetCollisionProfileName(TEXT("NoCollision")); ISM->SetCollisionEnabled(ECollisionEnabled::NoCollision); }
+		ISM->SetCullDistances(0, 60000);
+		ISM->RegisterComponent();
+		PackBatches.Add(Key, ISM);
+		RegisterInGroup(ISM);
+	}
+	FTransform T;
+	FitTransform(M, Bottom, Size, Yaw, Fit, Pitch, Roll, T);
+	ISM->AddInstance(T, true);
+	++Parts;
+	return true;
+}
+
+void AStronkieWorldBuilder::AddPath(const TArray<FVector>& Points, float Width, const FLinearColor& Color, float Wobble)
+{
+	// Catmull-Rom through the points, then discs every ~third of the width: a soft, curved, natural path
+	if (Points.Num() < 2) return;
+	FRandomStream R(Points.Num() * 131 + (int32)Points[0].X);
+	TArray<FVector> P = Points;
+	P.Insert(Points[0] * 2.f - Points[1], 0);
+	P.Add(Points.Last() * 2.f - Points[Points.Num() - 2]);
+	for (int32 i = 1; i + 2 < P.Num(); ++i)
+	{
+		const FVector P0 = P[i - 1], P1 = P[i], P2 = P[i + 1], P3 = P[i + 2];
+		const int32 Steps = FMath::Max(2, FMath::CeilToInt(FVector::Dist2D(P1, P2) / (Width * 0.3f)));
+		for (int32 s = 0; s < Steps; ++s)
+		{
+			const float t = (float)s / Steps, t2 = t * t, t3 = t2 * t;
+			const FVector Q = 0.5f * ((2.f * P1) + (-P0 + P2) * t + (2.f * P0 - 5.f * P1 + 4.f * P2 - P3) * t2 + (-P0 + 3.f * P1 - 3.f * P2 + P3) * t3);
+			const float W = Width * R.FRandRange(1.f - Wobble, 1.f + Wobble);
+			AddShape(EStronkieShape::Cylinder, FVector(Q.X + R.FRandRange(-0.1f, 0.1f) * Width, Q.Y + R.FRandRange(-0.1f, 0.1f) * Width, Q.Z + 1.5f + R.FRandRange(0.f, 2.5f)),
+				FVector(W, W * R.FRandRange(0.8f, 1.f), 3.f), FRotator(0.f, R.FRandRange(0.f, 360.f), 0.f), Color, false);
+		}
+	}
+}
+
 UStaticMeshComponent* AStronkieWorldBuilder::AddMesh(const TCHAR* Path, const FVector& Bottom, const FVector& Size, float Yaw, bool bCollision, EFit Fit, float Pitch, float Roll)
 {
 	UStaticMesh* M = PackMesh(Path);
@@ -424,13 +516,23 @@ AActor* AStronkieWorldBuilder::AddBlueprint(const TCHAR* ClassPath, const FVecto
 	SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	AActor* A = W->SpawnActor<AActor>(Cls, FTransform(FRotator::ZeroRotator, Bottom), SP);
 	if (!A) return nullptr;
+	// bounds of the meshes only (lights, effects and helpers would make it look huge)
+	auto MeshBounds = [A](FVector& Orig, FVector& Ext)
+	{
+		FBox Box(ForceInit);
+		TArray<UStaticMeshComponent*> SMs;
+		A->GetComponents<UStaticMeshComponent>(SMs);
+		for (UStaticMeshComponent* SC : SMs) if (SC && SC->GetStaticMesh() && SC->IsVisible()) Box += SC->Bounds.GetBox();
+		if (!Box.IsValid) { A->GetActorBounds(false, Orig, Ext, true); return; }
+		Orig = Box.GetCenter(); Ext = Box.GetExtent();
+	};
 	FVector O, E;
-	A->GetActorBounds(false, O, E, true);
+	MeshBounds(O, E);
 	const FVector Sz = (E * 2.f).ComponentMax(FVector(1.f));
 	float U = 1e9f;
 	for (int32 a = 0; a < 3; ++a) if (Size[a] > 0.f) U = FMath::Min(U, Size[a] / Sz[a]);
 	if (U < 1e8f) A->SetActorScale3D(A->GetActorScale3D() * U);
-	A->GetActorBounds(false, O, E, true);
+	MeshBounds(O, E);
 	A->AddActorWorldOffset(Bottom - FVector(O.X, O.Y, O.Z - E.Z));
 	// turn it around its own foot so that its front door (if it has one) faces Yaw
 	float DoorYaw = 0.f;
