@@ -16,3 +16,4 @@ Plugins/*/Intermediate/
 *.sdf
 *.suo
 *.xcworkspace
+make_maps_log.txt

@@ -16,7 +16,7 @@ This repo is two things:
 1. On GitHub: **Code > Download ZIP**.
 2. Unzip it to a **short path**, for example `C:\Unreal\wosunreal-main` (Unreal does not like long paths like Downloads\...\...).
 3. Double-click **`OPEN_IN_UNREAL.bat`**. It builds the C++ code (first time 5-15 minutes) and opens Unreal.
-   The first time, it also makes the maps `Content/Maps/Title`, `Village` and `Intro` and opens the **Title** map.
+   It opens the **Title** map (`Content/Maps/Title`, `Village`, `Intro` are in the repo; only if they are missing does it make them once).
    - Build failed? It shows the error lines and writes **`build_log.txt`** - send that file (or the red lines) to Claude.
 4. In Unreal press the green **Play** button (or the arrow next to it > **Standalone Game** for a real game window).
    - Shaders compile the first time - wait until the counter bottom right is gone.

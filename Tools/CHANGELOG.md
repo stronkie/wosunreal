@@ -6,3 +6,5 @@
   Content/Maps/Title, Village, Intro (made by Tools/unreal/make_maps.py when OPEN_IN_UNREAL.bat opens Unreal);
   Title map plays intro movie -> loading screen -> title; screens open maps; world builder shows the village
   in the editor; find_unreal.bat finds UE 5.9 ... 5.5 (also in %USERPROFILE%\Epic Games).
+- 1.1b (2026-12-15) Maps Title / Village / Intro committed (made in UE 5.9). OPEN_IN_UNREAL.bat opens Unreal normally;
+  make_maps.py only runs (headless, UnrealEditor-Cmd) when a map is missing.
