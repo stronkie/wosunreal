@@ -67,11 +67,14 @@ public:
 	float GetFps() const { return Fps; }
 
 	// ---- screens
-	/** Fades to black and loads the game map with this game mode ("/Script/WoS2.WoS2GameMode"). */
-	UFUNCTION(BlueprintCallable, Category = "Stronkie") void GoToScreen(const FString& GameModePath);
+	/** Fades to the loading screen and opens a map ("/Game/Maps/Village") with this game mode
+	 *  ("/Script/WoS2.WoS2GameMode"). A missing map = the engine's empty map. */
+	UFUNCTION(BlueprintCallable, Category = "Stronkie") void GoToScreen(const FString& MapPath, const FString& GameModePath);
 	UFUNCTION(BlueprintCallable, Category = "Stronkie") void GoToTitle();
 	UFUNCTION(BlueprintCallable, Category = "Stronkie") void StartGame();
 	bool IsTopWidget(const TSharedRef<SWidget>& Widget) const;
+	/** Set once the intro movie has played in this session. */
+	bool bIntroShown = false;
 	bool WantsCursor() const;
 
 	// ---- options
@@ -95,6 +98,6 @@ private:
 	bool bDevMode = false;
 	float Fps = 60.f;
 	uint64 InputFrame = 0;
-	FString PendingTravel;
+	FString PendingTravel, PendingMap;
 	bool bTravelling = false;
 };

@@ -44,7 +44,7 @@ public:
 	UPROPERTY(BlueprintReadOnly, Category = "Stronkie|Player") float MetresWalked = 0.f;
 
 private:
-	UStaticMeshComponent* AddPart(const TCHAR* Name, UStaticMesh* Mesh, const FVector& Loc, const FVector& Scale, const FRotator& Rot = FRotator::ZeroRotator);
+	UStaticMeshComponent* AddPart(const TCHAR* Name, UStaticMesh* PartMesh, const FVector& Loc, const FVector& Scale, const FRotator& Rot = FRotator::ZeroRotator);
 	void ColorParts();
 
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Parts;

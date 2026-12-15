@@ -81,11 +81,11 @@ AStronkieCharacter::AStronkieCharacter()
 	AddPart(TEXT("ShoeR"), Cube.Object, FVector(6, 13, 5), FVector(0.32f, 0.17f, 0.1f)); PartColors.Add(Dark);
 }
 
-UStaticMeshComponent* AStronkieCharacter::AddPart(const TCHAR* Name, UStaticMesh* Mesh, const FVector& Loc, const FVector& Scale, const FRotator& Rot)
+UStaticMeshComponent* AStronkieCharacter::AddPart(const TCHAR* Name, UStaticMesh* PartMesh, const FVector& Loc, const FVector& Scale, const FRotator& Rot)
 {
 	UStaticMeshComponent* C = CreateDefaultSubobject<UStaticMeshComponent>(Name);
 	C->SetupAttachment(Body);
-	C->SetStaticMesh(Mesh);
+	C->SetStaticMesh(PartMesh);
 	C->SetRelativeLocation(Loc);
 	C->SetRelativeRotation(Rot);
 	C->SetRelativeScale3D(Scale);

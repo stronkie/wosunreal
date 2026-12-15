@@ -56,6 +56,8 @@ class STRONKIEKIT_API AStronkieWorldBuilder : public AActor
 public:
 	AStronkieWorldBuilder();
 	virtual void BeginPlay() override;
+	/** In the editor the world is built right away, so you see it in the map. */
+	virtual void OnConstruction(const FTransform& Transform) override;
 	/** Builds the world now (once). Game modes call it right after spawning, so spots are ready. */
 	UFUNCTION(BlueprintCallable, Category = "Stronkie|World") void EnsureBuilt();
 
@@ -86,13 +88,17 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stronkie|World") float PlayerStartYaw = 90.f;
 
 protected:
+	/** Called before a rebuild: clear your own lists here. */
+	virtual void ResetBuild() {}
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> Meshes;   // Box, Cylinder, Sphere, Cone
 	UPROPERTY() TObjectPtr<UMaterialInterface> BaseMaterial;
 
 private:
 	UInstancedStaticMeshComponent* GetBatch(EStronkieShape Shape, const FLinearColor& Color, bool bCollision);
-	UPROPERTY() TMap<FString, TObjectPtr<UInstancedStaticMeshComponent>> Batches;
-	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> InvisibleWalls;
+	void ClearBuilt();
+	// Transient: built again every time (editor preview and in the game), never saved in the map
+	UPROPERTY(Transient) TMap<FString, TObjectPtr<UInstancedStaticMeshComponent>> Batches;
+	UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> InvisibleWalls;
 	int32 Parts = 0;
 	bool bBuilt = false;
 };
@@ -106,11 +112,12 @@ public:
 	virtual void Build_Implementation() override;
 
 	/** Good places for pickups (coins), filled by Build. */
-	UPROPERTY(BlueprintReadOnly, Category = "Stronkie|World") TArray<FVector> PickupSpots;
+	UPROPERTY(Transient, BlueprintReadOnly, Category = "Stronkie|World") TArray<FVector> PickupSpots;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stronkie|World") int32 Seed = 2026;
 
 protected:
+	virtual void ResetBuild() override { PickupSpots.Reset(); }
 	void House(const FTransform& T, float W, float D, float H, const FLinearColor& Wall, const FLinearColor& Roof);
 	void Tree(const FVector& At, float Scale, bool bPine, const FLinearColor& Leaf);
 	void Stall(const FTransform& T, const FLinearColor& Cloth);

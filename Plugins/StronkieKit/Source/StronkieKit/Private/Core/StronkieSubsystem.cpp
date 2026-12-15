@@ -20,6 +20,7 @@
 #include "Misc/Paths.h"
 #include "Misc/CommandLine.h"
 #include "Misc/App.h"
+#include "Misc/PackageName.h"
 
 #define LOCTEXT_NAMESPACE "StronkieKit"
 
@@ -110,9 +111,16 @@ void UStronkieSubsystem::Tick(float DeltaTime)
 	if (!PendingTravel.IsEmpty() && UI->GetFade() >= 0.99f)
 	{
 		const FString Options = FString::Printf(TEXT("game=%s"), *PendingTravel);
+		FString Map = PendingMap;
+		if (Map.IsEmpty() || !FPackageName::DoesPackageExist(Map))
+		{
+			UE_LOG(LogStronkie, Warning, TEXT("Map %s not found - using the empty map"), *Map);
+			Map = GetDefault<UStronkieKitSettings>()->GameMap;
+		}
 		PendingTravel.Reset();
+		PendingMap.Reset();
 		UGameplayStatics::SetGamePaused(World, false);
-		UGameplayStatics::OpenLevel(World, FName(*GetDefault<UStronkieKitSettings>()->GameMap), true, Options);
+		UGameplayStatics::OpenLevel(World, FName(*Map), true, Options);
 	}
 }
 
@@ -152,23 +160,24 @@ void UStronkieSubsystem::SetDevMode(bool bOn)
 	SaveData->bBlockRecords = bOn;
 }
 
-void UStronkieSubsystem::GoToScreen(const FString& GameModePath)
+void UStronkieSubsystem::GoToScreen(const FString& MapPath, const FString& GameModePath)
 {
 	if (GameModePath.IsEmpty() || bTravelling) return;
 	bTravelling = true;
 	PendingTravel = GameModePath;
+	PendingMap = MapPath;
 	UI->SetLoading(true);
 	UI->FadeTo(1.f, 0.35f);
 }
 
 void UStronkieSubsystem::GoToTitle()
 {
-	GoToScreen(GetDefault<UStronkieKitSettings>()->TitleGameMode);
+	GoToScreen(GetDefault<UStronkieKitSettings>()->TitleMap, GetDefault<UStronkieKitSettings>()->TitleGameMode);
 }
 
 void UStronkieSubsystem::StartGame()
 {
-	GoToScreen(GetDefault<UStronkieKitSettings>()->PlayGameMode);
+	GoToScreen(GetDefault<UStronkieKitSettings>()->PlayMap, GetDefault<UStronkieKitSettings>()->PlayGameMode);
 }
 
 bool UStronkieSubsystem::IsTopWidget(const TSharedRef<SWidget>& Widget) const

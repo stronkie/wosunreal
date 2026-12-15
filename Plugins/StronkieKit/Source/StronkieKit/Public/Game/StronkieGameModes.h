@@ -18,10 +18,7 @@ class AStronkieWorldBuilder;
 class AStronkieCharacter;
 class AStronkiePickup;
 class ACameraActor;
-class UMediaPlayer;
-class UMediaTexture;
-class UFileMediaSource;
-class UTexture2D;
+class UStronkieIntroPlayer;
 class SWidget;
 
 UCLASS(Abstract)
@@ -45,6 +42,9 @@ protected:
 	/** Spawned for the player (nullptr = no player, e.g. intro / title). */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Stronkie") TSubclassOf<AStronkieCharacter> PlayerClass;
 	virtual FTransform GetPlayerSpawn() const { return FTransform(FVector(0, 0, 200)); }
+	/** Uses the sky / world builder placed in the map, or spawns one. */
+	AStronkieSky* FindOrSpawnSky();
+	AStronkieWorldBuilder* FindOrSpawnWorld(TSubclassOf<AStronkieWorldBuilder> Class);
 };
 
 UCLASS()
@@ -53,21 +53,13 @@ class STRONKIEKIT_API AStronkieIntroGameMode : public AStronkieGameModeBase
 	GENERATED_BODY()
 
 public:
-	AStronkieIntroGameMode();
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
 private:
-	void Finish();
-	UPROPERTY() TObjectPtr<UMediaPlayer> Player;
-	UPROPERTY() TObjectPtr<UMediaTexture> Texture;
-	UPROPERTY() TObjectPtr<UFileMediaSource> Source;
-	UPROPERTY() TObjectPtr<UTexture2D> Logo;
-	FSlateBrush VideoBrush, LogoBrush;
-	float Time = 0.f, PlayTime = 0.f;
-	bool bStarted = false, bDone = false, bLogoOnly = false;
-	int32 SoundId = -1;
+	UPROPERTY() TObjectPtr<UStronkieIntroPlayer> Intro;
+	bool bDone = false;
 };
 
 UCLASS()
@@ -85,8 +77,13 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Stronkie") TSubclassOf<AStronkieWorldBuilder> SceneClass;
 	virtual void ShowMainMenu();
 	void ShowOptions();
+	void ShowTitle();
 
 	UPROPERTY() TObjectPtr<ACameraActor> FlyCam;
+	UPROPERTY() TObjectPtr<UStronkieIntroPlayer> Intro;
+	/** 0 = intro movie, 1 = loading screen, 2 = title menu */
+	int32 Phase = 2;
+	float PhaseTime = 0.f;
 	float Orbit = 0.f;
 	int32 MainSelected = 0;
 };
@@ -112,7 +109,7 @@ protected:
 	virtual void BuildHud();
 	virtual void SpawnPickups();
 	virtual void AddCheats();
-	void Pause(bool bOn);
+	void SetMenuPaused(bool bOn);
 	void ShowPauseMenu();
 	void AfterNameEntry(const FString& Name);
 	void ShowEndMenu(int32 Place);

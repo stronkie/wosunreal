@@ -31,7 +31,11 @@ public:
 	UPROPERTY(config, EditAnywhere, BlueprintReadOnly, Category = "Game") FString ItchUrl = TEXT("https://stronkie.itch.io/");
 	UPROPERTY(config, EditAnywhere, BlueprintReadOnly, Category = "Game") FString DiscordUrl = TEXT("https://discord.gg/agn4aWZum");
 
-	/** Map every screen is loaded in (the kit builds the world in code). */
+	/** The game's maps (Content/Maps). If a map is missing, the engine's empty map is used and
+	 *  the kit builds the world in code, so the game always runs. */
+	UPROPERTY(config, EditAnywhere, BlueprintReadOnly, Category = "Flow") FString IntroMap = TEXT("/Game/Maps/Intro");
+	UPROPERTY(config, EditAnywhere, BlueprintReadOnly, Category = "Flow") FString TitleMap = TEXT("/Game/Maps/Title");
+	UPROPERTY(config, EditAnywhere, BlueprintReadOnly, Category = "Flow") FString PlayMap = TEXT("/Game/Maps/Village");
 	UPROPERTY(config, EditAnywhere, BlueprintReadOnly, Category = "Flow") FString GameMap = TEXT("/Engine/Maps/Entry");
 	/** Game mode that runs when the player picks START on the title screen. */
 	UPROPERTY(config, EditAnywhere, BlueprintReadOnly, Category = "Flow") FString PlayGameMode = TEXT("/Script/StronkieKit.StronkiePlayGameMode");

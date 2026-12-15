@@ -1,6 +1,6 @@
 # World of Stronkie 2 (Unreal) + Stronkie Soft Unreal Kit
 
-Created By Mark Stronks, Stronkie Soft (c) 2026 - Unreal Engine 5.6 (5.5 works too), C++ + Blueprints.
+Created By Mark Stronks, Stronkie Soft (c) 2026 - Unreal Engine 5.9 (5.5 and newer work), C++ + Blueprints.
 
 This repo is two things:
 1. **The Stronkie Soft Unreal Kit** - the reusable base for every Unreal game (`Plugins/StronkieKit` + `Tools/`).
@@ -16,6 +16,7 @@ This repo is two things:
 1. On GitHub: **Code > Download ZIP**.
 2. Unzip it to a **short path**, for example `C:\Unreal\wosunreal-main` (Unreal does not like long paths like Downloads\...\...).
 3. Double-click **`OPEN_IN_UNREAL.bat`**. It builds the C++ code (first time 5-15 minutes) and opens Unreal.
+   The first time, it also makes the maps `Content/Maps/Title`, `Village` and `Intro` and opens the **Title** map.
    - Build failed? It shows the error lines and writes **`build_log.txt`** - send that file (or the red lines) to Claude.
 4. In Unreal press the green **Play** button (or the arrow next to it > **Standalone Game** for a real game window).
    - Shaders compile the first time - wait until the counter bottom right is gone.

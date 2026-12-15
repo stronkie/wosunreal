@@ -2,3 +2,7 @@
 - 1.0 (2026-12-15) First kit: intro movie, loading screen, MOD music + SFX mixer, keyboard/mouse/gamepad/joystick input,
   CTRL+ALT+D DEV menu, SaveGame + JSON saves (hi-scores, progress, medals, options), menus, title screen,
   3rd/1st person player with smooth camera, sky + world builder + test village, print kit, build scripts.
+- 1.1 (2026-12-15) Unreal 5.9: own header first in every .cpp, no name hiding ACharacter::Mesh. Real maps
+  Content/Maps/Title, Village, Intro (made by Tools/unreal/make_maps.py when OPEN_IN_UNREAL.bat opens Unreal);
+  Title map plays intro movie -> loading screen -> title; screens open maps; world builder shows the village
+  in the editor; find_unreal.bat finds UE 5.9 ... 5.5 (also in %USERPROFILE%\Epic Games).

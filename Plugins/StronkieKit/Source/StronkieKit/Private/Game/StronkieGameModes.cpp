@@ -1,6 +1,6 @@
 // Stronkie Soft Unreal Kit - screens. See StronkieGameModes.h
-#include "Misc/App.h"
 #include "Game/StronkieGameModes.h"
+#include "Misc/App.h"
 #include "Core/StronkieSubsystem.h"
 #include "Core/StronkieKitSettings.h"
 #include "Audio/StronkieAudio.h"
@@ -13,11 +13,8 @@
 #include "Player/StronkieCharacter.h"
 #include "World/StronkieWorld.h"
 #include "StronkieKit.h"
-#include "MediaPlayer.h"
-#include "MediaTexture.h"
-#include "FileMediaSource.h"
-#include "ImageUtils.h"
-#include "Engine/Texture2D.h"
+#include "Game/StronkieIntro.h"
+#include "EngineUtils.h"
 #include "Engine/World.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
@@ -25,6 +22,7 @@
 #include "Kismet/KismetSystemLibrary.h"
 #include "Misc/Paths.h"
 #include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Widgets/SOverlay.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Images/SImage.h"
@@ -79,102 +77,48 @@ void AStronkieGameModeBase::SpawnPlayers()
 	WaitingPlayers.Reset();
 }
 
-// ======================================================================= intro
+AStronkieSky* AStronkieGameModeBase::FindOrSpawnSky()
+{
+	TActorIterator<AStronkieSky> It(GetWorld());
+	if (It) return *It;
+	return GetWorld()->SpawnActor<AStronkieSky>();
+}
 
-AStronkieIntroGameMode::AStronkieIntroGameMode() {}
+AStronkieWorldBuilder* AStronkieGameModeBase::FindOrSpawnWorld(TSubclassOf<AStronkieWorldBuilder> Class)
+{
+	TActorIterator<AStronkieWorldBuilder> It(GetWorld());
+	AStronkieWorldBuilder* B = It ? *It : nullptr;
+	if (!B && Class) B = GetWorld()->SpawnActor<AStronkieWorldBuilder>(Class);
+	if (B) B->EnsureBuilt();
+	return B;
+}
+
+// ======================================================================= intro (Intro map)
 
 void AStronkieIntroGameMode::BeginPlay()
 {
 	Super::BeginPlay();
 	UStronkieSubsystem* K = Kit();
 	if (!K) return;
-	K->GetUI()->FadeTo(0.f, 0.f);
-	if (FParse::Param(FCommandLine::Get(), TEXT("skipintro"))) { Finish(); return; }
-
-	Player = NewObject<UMediaPlayer>(this);
-	Player->PlayOnOpen = true;
-	Player->SetLooping(false);
-	Texture = NewObject<UMediaTexture>(this);
-	Texture->AutoClear = true;
-	Texture->ClearColor = FLinearColor::Black;
-	Texture->SetMediaPlayer(Player);
-	Texture->UpdateResource();
-	Source = NewObject<UFileMediaSource>(this);
-	Source->SetFilePath(FPaths::ConvertRelativePathToFull(FPaths::ProjectContentDir() / TEXT("Movies/StronkieSoftIntro.mp4")));
-	if (!Player->OpenSource(Source)) UE_LOG(LogStronkie, Warning, TEXT("Intro movie could not be opened"));
-
-	VideoBrush.SetResourceObject(Texture);
-	VideoBrush.ImageSize = FVector2D(1280, 720);
-	Logo = FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir() / TEXT("StronkieData/Art/stronkie_soft_logo_screen.png"));
-	if (Logo)
-	{
-		LogoBrush.SetResourceObject(Logo);
-		LogoBrush.ImageSize = FVector2D(Logo->GetSizeX(), Logo->GetSizeY());
-	}
-
-	TSharedRef<SWidget> Screen = SNew(SOverlay)
-		+ SOverlay::Slot()[SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(FLinearColor::Black)]
-		+ SOverlay::Slot()
-		[
-			SNew(SScaleBox).Stretch(EStretch::ScaleToFit)
-			[
-				SNew(SImage).Image_Lambda([this]() { return bLogoOnly ? &LogoBrush : &VideoBrush; })
-				.Visibility_Lambda([this]() { return (bStarted || bLogoOnly) ? EVisibility::HitTestInvisible : EVisibility::Hidden; })
-			]
-		];
-	K->GetUI()->SetScreen(Screen, Screen, false);
+	if (FParse::Param(FCommandLine::Get(), TEXT("skipintro"))) { bDone = true; K->GoToTitle(); return; }
+	Intro = NewObject<UStronkieIntroPlayer>(this);
+	Intro->Start(K);
 }
 
 void AStronkieIntroGameMode::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
-	UStronkieSubsystem* K = Kit();
-	if (!K || bDone) return;
-	const float Dt = FMath::Min((float)FApp::GetDeltaTime(), 0.1f);
-	Time += Dt;
-
-	if (!bStarted && !bLogoOnly)
+	if (bDone || !Intro) return;
+	if (Intro->Tick(DeltaSeconds))
 	{
-		if (Player && Player->IsPlaying() && Player->GetTime().GetTotalSeconds() > 0.0)
-		{
-			bStarted = true;
-			SoundId = K->GetAudio()->PlayJingle(TEXT("stronkie_intro"));   // the intro's sound, in sync
-		}
-		else if (Time > 2.5f)
-		{
-			// no video on this PC: show the Stronkie Soft logo with the sound instead
-			bLogoOnly = true;
-			PlayTime = 0.f;
-			SoundId = K->GetAudio()->PlayJingle(TEXT("stronkie_intro"));
-			UE_LOG(LogStronkie, Warning, TEXT("Intro movie did not start - showing the logo"));
-		}
-	}
-	if (bStarted || bLogoOnly) PlayTime += Dt;
-
-	const double Duration = Player ? Player->GetDuration().GetTotalSeconds() : 0.0;
-	const bool bVideoEnd = bStarted && (!Player->IsPlaying() || (Duration > 1.0 && PlayTime >= Duration - 0.05));
-	const bool bLogoEnd = bLogoOnly && PlayTime > 6.f;
-	if (bVideoEnd || bLogoEnd || Time > 16.f || (Time > 0.4f && K->GetInput()->State.bAny))
-	{
-		Finish();
-	}
-}
-
-void AStronkieIntroGameMode::Finish()
-{
-	if (bDone) return;
-	bDone = true;
-	if (UStronkieSubsystem* K = Kit())
-	{
-		K->GetInput()->Consume();
-		if (SoundId >= 0) K->GetAudio()->StopSound(SoundId);
-		K->GoToTitle();
+		bDone = true;
+		if (UStronkieSubsystem* K = Kit()) K->GoToTitle();   // fades to the loading screen
 	}
 }
 
 void AStronkieIntroGameMode::EndPlay(const EEndPlayReason::Type Reason)
 {
-	if (Player) Player->Close();
+	if (Intro) Intro->Stop();
 	if (UStronkieSubsystem* K = Kit()) K->GetUI()->ClearScreen();
 	Super::EndPlay(Reason);
 }
@@ -191,21 +135,51 @@ void AStronkieTitleGameMode::BeginPlay()
 	Super::BeginPlay();
 	UStronkieSubsystem* K = Kit();
 	if (!K) return;
-	GetWorld()->SpawnActor<AStronkieSky>();
-	if (SceneClass)
-	{
-		if (AStronkieWorldBuilder* B = GetWorld()->SpawnActor<AStronkieWorldBuilder>(SceneClass)) B->EnsureBuilt();
-	}
+	FindOrSpawnSky();
+	FindOrSpawnWorld(SceneClass);
 	FlyCam = GetWorld()->SpawnActor<ACameraActor>(FVector(0, -3000, 900), FRotator(-14, 90, 0));
 	if (FlyCam) FlyCam->GetCameraComponent()->SetFieldOfView(70.f);
 	if (APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0)) PC->SetViewTarget(FlyCam);
-	K->GetAudio()->PlayMusic(GetDefault<UStronkieKitSettings>()->TitleMusic);
-	ShowMainMenu();
+
+	// the first time the game starts: intro movie -> loading screen -> title
+	if (!K->bIntroShown && !FParse::Param(FCommandLine::Get(), TEXT("skipintro")))
+	{
+		Phase = 0;
+		Intro = NewObject<UStronkieIntroPlayer>(this);
+		Intro->Start(K);
+		return;
+	}
+	ShowTitle();
+}
+
+void AStronkieTitleGameMode::ShowTitle()
+{
+	Phase = 2;
+	if (UStronkieSubsystem* K = Kit())
+	{
+		K->GetAudio()->PlayMusic(GetDefault<UStronkieKitSettings>()->TitleMusic);
+		ShowMainMenu();
+	}
 }
 
 void AStronkieTitleGameMode::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	UStronkieSubsystem* K = Kit();
+	PhaseTime += DeltaSeconds;
+	if (K && Phase == 0 && Intro && Intro->Tick(DeltaSeconds))
+	{
+		// intro over: show the loading screen for a moment
+		Phase = 1; PhaseTime = 0.f;
+		K->GetUI()->SetLoading(true);
+		K->GetUI()->FadeTo(1.f, 0.3f);
+	}
+	else if (K && Phase == 1 && PhaseTime > 2.0f)
+	{
+		K->GetUI()->ClearScreen();
+		K->GetUI()->FadeTo(0.f, 0.6f);
+		ShowTitle();
+	}
 	if (!FlyCam) return;
 	// slow flight around the village square
 	Orbit += DeltaSeconds * 5.f;
@@ -303,9 +277,8 @@ void AStronkiePlayGameMode::BeginPlay()
 	Super::BeginPlay();
 	UStronkieSubsystem* K = Kit();
 	if (!K) return;
-	GetWorld()->SpawnActor<AStronkieSky>();
-	Scene = WorldClass ? GetWorld()->SpawnActor<AStronkieWorldBuilder>(WorldClass) : nullptr;
-	if (Scene) Scene->EnsureBuilt();
+	FindOrSpawnSky();
+	Scene = FindOrSpawnWorld(WorldClass);
 	SpawnPlayers();
 	SpawnPickups();
 	BuildHud();
@@ -419,11 +392,11 @@ void AStronkiePlayGameMode::Tick(float DeltaSeconds)
 	if (!bPaused && !bFinished && !K->GetDevMenu()->IsOpen() && K->GetInput()->State.bPause)
 	{
 		K->GetInput()->Consume();
-		Pause(true);
+		SetMenuPaused(true);
 	}
 }
 
-void AStronkiePlayGameMode::Pause(bool bOn)
+void AStronkiePlayGameMode::SetMenuPaused(bool bOn)
 {
 	UStronkieSubsystem* K = Kit();
 	if (!K) return;
@@ -439,7 +412,7 @@ void AStronkiePlayGameMode::ShowPauseMenu()
 	if (!K) return;
 	TWeakObjectPtr<AStronkiePlayGameMode> Self(this);
 	TWeakObjectPtr<UStronkieSubsystem> WK(K);
-	auto Resume = [Self]() { if (Self.IsValid()) Self->Pause(false); };
+	auto Resume = [Self]() { if (Self.IsValid()) Self->SetMenuPaused(false); };
 	auto BackToPause = [Self]() { if (Self.IsValid()) Self->ShowPauseMenu(); };
 	TArray<FStronkieMenuItem> Items;
 	Items.Add(FStronkieMenuItem(LOCTEXT("Resume", "RESUME"), Resume));

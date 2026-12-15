@@ -1,6 +1,6 @@
 // Stronkie Soft Unreal Kit - Player controller. See StronkiePlayerController.h
-#include "Misc/App.h"
 #include "Player/StronkiePlayerController.h"
+#include "Misc/App.h"
 #include "Core/StronkieSubsystem.h"
 
 AStronkiePlayerController::AStronkiePlayerController()

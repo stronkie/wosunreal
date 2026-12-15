@@ -88,6 +88,31 @@ void AStronkieWorldBuilder::BeginPlay()
 	EnsureBuilt();
 }
 
+void AStronkieWorldBuilder::OnConstruction(const FTransform& Transform)
+{
+	Super::OnConstruction(Transform);
+#if WITH_EDITOR
+	UWorld* W = GetWorld();
+	if (W && !W->IsGameWorld() && !IsTemplate())
+	{
+		ClearBuilt();
+		EnsureBuilt();
+	}
+#endif
+}
+
+void AStronkieWorldBuilder::ClearBuilt()
+{
+	for (auto& Pair : Batches)
+		if (Pair.Value) Pair.Value->DestroyComponent();
+	Batches.Reset();
+	if (InvisibleWalls) InvisibleWalls->DestroyComponent();
+	InvisibleWalls = nullptr;
+	Parts = 0;
+	bBuilt = false;
+	ResetBuild();
+}
+
 void AStronkieWorldBuilder::EnsureBuilt()
 {
 	if (bBuilt) return;
@@ -101,7 +126,7 @@ UInstancedStaticMeshComponent* AStronkieWorldBuilder::GetBatch(EStronkieShape Sh
 	const FString Key = FString::Printf(TEXT("%d_%02x%02x%02x_%d"), (int32)Shape, C.R, C.G, C.B, bCollision ? 1 : 0);
 	if (TObjectPtr<UInstancedStaticMeshComponent>* Found = Batches.Find(Key)) return *Found;
 
-	UInstancedStaticMeshComponent* ISM = NewObject<UInstancedStaticMeshComponent>(this);
+	UInstancedStaticMeshComponent* ISM = NewObject<UInstancedStaticMeshComponent>(this, NAME_None, RF_Transient | RF_TextExportTransient);
 	ISM->SetupAttachment(RootComponent);
 	ISM->SetMobility(EComponentMobility::Movable);
 	ISM->SetStaticMesh(Meshes[(int32)Shape]);
@@ -128,11 +153,11 @@ void AStronkieWorldBuilder::AddInvisibleWall(FVector Location, FVector Size, FRo
 {
 	if (!InvisibleWalls)
 	{
-		InvisibleWalls = NewObject<UInstancedStaticMeshComponent>(this);
+		InvisibleWalls = NewObject<UInstancedStaticMeshComponent>(this, NAME_None, RF_Transient | RF_TextExportTransient);
 		InvisibleWalls->SetupAttachment(RootComponent);
 		InvisibleWalls->SetStaticMesh(Meshes[0]);
 		InvisibleWalls->SetCollisionProfileName(TEXT("BlockAll"));
-		InvisibleWalls->SetHiddenInGame(true);
+		InvisibleWalls->SetVisibility(false);   // invisible in game and editor, still solid
 		InvisibleWalls->SetCastShadow(false);
 		InvisibleWalls->RegisterComponent();
 	}
