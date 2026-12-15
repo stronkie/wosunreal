@@ -76,6 +76,7 @@ void UStronkieSubsystem::StartWorld(UWorld* World)
 	UI->AttachToViewport(World->GetGameViewport());
 	UI->SetScreen(nullptr);
 	UI->SetHud(nullptr);
+	bAdventureCursor = false;
 	UI->FadeTo(0.f, 0.6f);
 	SaveData->bBlockRecords = bDevMode;
 	if (DevMenu->GameSpeed != 1.f) UGameplayStatics::SetGlobalTimeDilation(World, DevMenu->GameSpeed);
@@ -195,7 +196,7 @@ bool UStronkieSubsystem::IsTopWidget(const TSharedRef<SWidget>& Widget) const
 
 bool UStronkieSubsystem::WantsCursor() const
 {
-	return UI && UI->WantsCursor();
+	return bAdventureCursor || (UI && UI->WantsCursor());
 }
 
 void UStronkieSubsystem::ApplyOptions()
@@ -320,6 +321,10 @@ void UStronkieSubsystem::ShowMedals(TFunction<void()> OnClose)
 	Rows.Add({ FString(), FString(TEXT("Games finished")), FString::FromInt(Num(TEXT("games_won"))) });
 	Rows.Add({ FString(), FString(TEXT("Coins collected")), FString::FromInt(Num(TEXT("coins_total"))) });
 	Rows.Add({ FString(), FString(TEXT("Best score")), FString::FromInt(Num(TEXT("best_score"))) });
+	int32 Tributes = 0;
+	for (const auto& P : D.Progress) if (P.Key.StartsWith(TEXT("tribute.")) && P.Value > 0) ++Tributes;
+	if (Num(TEXT("tributes_total")) > 0)
+		Rows.Add({ FString(), FString(TEXT("Tributes found")), FString::Printf(TEXT("%d / %d"), Tributes, Num(TEXT("tributes_total"))) });
 	const int32 Best = Num(TEXT("best_time_seconds"));
 	Rows.Add({ FString(), FString(TEXT("Best time")), Best > 0 ? FString::Printf(TEXT("%d:%02d"), Best / 60, Best % 60) : FString(TEXT("-")) });
 	const int32 Total = GetDefault<UStronkieKitSettings>()->Medals.Num();

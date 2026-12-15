@@ -38,6 +38,8 @@ public:
 
 	/** Sun direction: pitch (height, negative = above) and yaw. */
 	UFUNCTION(BlueprintCallable, Category = "Stronkie|World") void SetSun(float Pitch, float Yaw, float Intensity = 8.f);
+	/** Night: low blue moonlight and a dark sky (lanterns are the world's job). */
+	UFUNCTION(BlueprintCallable, Category = "Stronkie|World") void SetNight(bool bNight);
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Stronkie|World") TObjectPtr<UDirectionalLightComponent> Sun;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Stronkie|World") TObjectPtr<USkyLightComponent> SkyLight;
@@ -76,6 +78,25 @@ public:
 	{ AddShape(EStronkieShape::Sphere, Loc, Size, FRotator::ZeroRotator, Color, bCollision); }
 	void AddCone(const FVector& Loc, float Diameter, float Height, const FLinearColor& Color, bool bCollision = true)
 	{ AddShape(EStronkieShape::Cone, Loc, FVector(Diameter, Diameter, Height), FRotator::ZeroRotator, Color, bCollision); }
+	// ---- story groups: everything added between BeginGroup / EndGroup can be shown / hidden later
+	// (the adventure turns groups on and off from story flags: "moonflower_open", "lanterns" ...)
+	void BeginGroup(FName Group) { CurrentGroup = Group; }
+	void EndGroup() { CurrentGroup = NAME_None; }
+	UFUNCTION(BlueprintCallable, Category = "Stronkie|World") void SetGroupVisible(FName Group, bool bVisible);
+	TArray<FName> GetGroups() const;
+
+	/** Lamp, glow, crystal light. */
+	class UPointLightComponent* AddPointLight(const FVector& Loc, const FLinearColor& Color, float Intensity, float Radius);
+	/** Flat picture in the world (painting, poster) from Content/StronkieData/Art/<File>. Size in cm. */
+	void AddPicture(const FVector& Loc, const FRotator& Rot, const FVector2D& Size, const FString& File);
+	/** Sign with text (shop sign, poster title). */
+	void AddSign(const FVector& Loc, const FRotator& Rot, const FVector2D& Size, const FString& Text, const FLinearColor& TextColor, const FLinearColor& Back);
+
+	/** Named places (where the player / characters stand, travel targets). Yaw = facing. */
+	void AddSpot(FName Name, const FVector& Loc, float Yaw = 0.f) { Spots.Add(Name, FTransform(FRotator(0, Yaw, 0), Loc)); }
+	bool FindSpot(FName Name, FTransform& Out) const;
+	const TMap<FName, FTransform>& GetSpots() const { return Spots; }
+
 	/** A wall you cannot see but cannot walk through (edge of the world). */
 	UFUNCTION(BlueprintCallable, Category = "Stronkie|World") void AddInvisibleWall(FVector Location, FVector Size, FRotator Rotation);
 	/** Same, in a local space (a house: build it once, place it anywhere). */
@@ -99,6 +120,15 @@ private:
 	// Transient: built again every time (editor preview and in the game), never saved in the map
 	UPROPERTY(Transient) TMap<FString, TObjectPtr<UInstancedStaticMeshComponent>> Batches;
 	UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> InvisibleWalls;
+	UPROPERTY(Transient) TArray<TObjectPtr<USceneComponent>> GroupComps;     // components that belong to a group
+	TArray<FName> GroupOfComp;                                                // same index as GroupComps
+	UPROPERTY(Transient) TArray<TObjectPtr<UObject>> KeepAlive;              // textures for pictures
+	TArray<TSharedPtr<struct FSlateBrush>> Brushes;
+	TMap<FName, FTransform> Spots;
+	UPROPERTY(Transient) TArray<TObjectPtr<class UPointLightComponent>> Lights;
+	UPROPERTY(Transient) TArray<TObjectPtr<class UWidgetComponent>> Widgets;
+	FName CurrentGroup = NAME_None;
+	void RegisterInGroup(USceneComponent* C);
 	int32 Parts = 0;
 	bool bBuilt = false;
 };

@@ -1,0 +1,1540 @@
+// Stronkie Soft Unreal Kit - Adventure. See StronkieAdventure.h
+#include "Adventure/StronkieAdventure.h"
+#include "Core/StronkieSubsystem.h"
+#include "Core/StronkieKitSettings.h"
+#include "Audio/StronkieAudio.h"
+#include "Input/StronkieInput.h"
+#include "Save/StronkieSaveGame.h"
+#include "DevMenu/StronkieDevMenu.h"
+#include "UI/StronkieUI.h"
+#include "UI/StronkieWidgets.h"
+#include "Player/StronkieCharacter.h"
+#include "World/StronkieWorld.h"
+#include "StronkieKit.h"
+#include "Components/SphereComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Misc/App.h"
+#include "Components/StaticMeshComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/Texture2D.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/PlayerController.h"
+#include "Kismet/GameplayStatics.h"
+#include "ImageUtils.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+#include "UObject/ConstructorHelpers.h"
+#include "Widgets/SOverlay.h"
+#include "Widgets/SBoxPanel.h"
+#include "Widgets/Images/SImage.h"
+#include "Widgets/Layout/SBorder.h"
+#include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SScaleBox.h"
+#include "Widgets/Text/STextBlock.h"
+#include "Styling/CoreStyle.h"
+#include "Styling/SlateBrush.h"
+
+#define LOCTEXT_NAMESPACE "StronkieKit"
+
+namespace
+{
+	FString JStr(const TSharedPtr<FJsonValue>& V)
+	{
+		return (V.IsValid() && V->Type == EJson::String) ? V->AsString() : (V.IsValid() && V->Type == EJson::Number ? FString::SanitizeFloat(V->AsNumber()) : FString());
+	}
+	FString JField(const TSharedPtr<FJsonObject>& O, const TCHAR* Key)
+	{
+		FString S;
+		if (O.IsValid()) O->TryGetStringField(Key, S);
+		return S;
+	}
+	FLinearColor JColor(const TArray<TSharedPtr<FJsonValue>>& A)
+	{
+		auto N = [&A](int32 i, float D) { return A.IsValidIndex(i) ? (float)A[i]->AsNumber() : D; };
+		return FLinearColor(N(0, 1.f), N(1, 1.f), N(2, 1.f), 1.f);
+	}
+	TArray<TSharedPtr<FJsonValue>> MakeAction(std::initializer_list<FString> Parts)
+	{
+		TArray<TSharedPtr<FJsonValue>> A;
+		for (const FString& P : Parts) A.Add(MakeShared<FJsonValueString>(P));
+		return A;
+	}
+}
+
+// ======================================================================= hotspot
+
+AStronkieHotspot::AStronkieHotspot()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	Click = CreateDefaultSubobject<USphereComponent>(TEXT("Click"));
+	RootComponent = Click;
+	Click->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	Click->SetCollisionResponseToAllChannels(ECR_Ignore);
+	Click->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);   // the mouse finds it
+	Click->SetGenerateOverlapEvents(false);
+	Click->SetCanEverAffectNavigation(false);
+}
+
+void AStronkieHotspot::Setup(const FString& InId, const FString& InName, float InRadius, float ClickRadius)
+{
+	Id = InId; DisplayName = InName; Radius = InRadius;
+	Click->SetSphereRadius(ClickRadius);
+}
+
+void AStronkieHotspot::SetActive(bool bOn)
+{
+	bActive = bOn;
+	Click->SetCollisionEnabled(bOn ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
+}
+
+void AStronkieHotspot::Tick(float DeltaTime)
+{
+	Super::Tick(DeltaTime);
+	if (Follow.IsValid()) SetActorLocation(Follow->GetActorLocation() + FVector(0, 0, FollowZ));
+}
+
+// ======================================================================= plush characters
+
+AStronkiePlush::AStronkiePlush()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	RootComponent = Root;
+	BodyPivot = CreateDefaultSubobject<USceneComponent>(TEXT("Body"));
+	BodyPivot->SetupAttachment(Root);
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cyl(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Sph(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cone(TEXT("/Engine/BasicShapes/Cone.Cone"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> M(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	Meshes = { Cube.Object, Cyl.Object, Sph.Object, Cone.Object };
+	Mat = M.Object;
+}
+
+UStaticMeshComponent* AStronkiePlush::Part(int32 Shape, const FVector& Loc, const FVector& Size, const FLinearColor& Col, const FRotator& Rot, bool bEar)
+{
+	UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this, NAME_None, RF_Transient);
+	C->SetStaticMesh(Meshes[Shape]);
+	C->SetupAttachment(BodyPivot);
+	C->SetRelativeLocationAndRotation(Loc, Rot);
+	C->SetRelativeScale3D(Size / 100.f);
+	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	C->SetCanEverAffectNavigation(false);
+	UMaterialInstanceDynamic* MI = UMaterialInstanceDynamic::Create(Mat, this);
+	MI->SetVectorParameterValue(TEXT("Color"), Col);
+	C->SetMaterial(0, MI);
+	if (bEar) EarMats.Add(MI);
+	C->RegisterComponent();
+	Parts.Add(C);
+	return C;
+}
+
+void AStronkiePlush::Build()
+{
+	if (bBuilt || !Mat) return;
+	bBuilt = true;
+	const float H = Look.Height;
+	const float W = H * 0.72f;
+	const FLinearColor Dark(0.03f, 0.025f, 0.02f), White(0.97f, 0.97f, 0.97f), Brass(0.78f, 0.58f, 0.22f);
+	// soft egg body, lighter belly, little feet
+	const float BodyH = Look.bBunnyHead ? H * 0.58f : H * 0.86f;
+	Part(2, FVector(0, 0, BodyH * 0.5f + H * 0.05f), FVector(W, W * 0.92f, BodyH), Look.Body);
+	Part(2, FVector(W * 0.22f, 0, BodyH * 0.42f + H * 0.05f), FVector(W * 0.62f, W * 0.66f, BodyH * 0.62f), Look.Belly);
+	for (int32 s = -1; s <= 1; s += 2)
+		Part(2, FVector(W * 0.12f, s * W * 0.22f, H * 0.05f), FVector(W * 0.36f, W * 0.26f, H * 0.12f), Look.Body);
+
+	// head: eyes on the egg (Stronkie) or a bunny head on top (Zooma, the White Rabbit)
+	FVector EyeC(W * 0.42f, 0, BodyH * 0.72f + H * 0.05f);
+	float HeadTop = BodyH + H * 0.05f;
+	if (Look.bBunnyHead)
+	{
+		const float HS = H * 0.42f;
+		const FVector HC(W * 0.08f, 0, BodyH + H * 0.05f + HS * 0.38f);
+		Part(2, HC, FVector(HS, HS * 0.96f, HS * 0.9f), Look.Body);
+		Part(2, HC + FVector(HS * 0.36f, 0, -HS * 0.16f), FVector(HS * 0.4f, HS * 0.5f, HS * 0.3f), Look.Belly);  // snout
+		Part(2, HC + FVector(HS * 0.55f, 0, -HS * 0.1f), FVector(HS * 0.1f, HS * 0.12f, HS * 0.08f), Look.EarInner); // nose
+		EyeC = HC + FVector(HS * 0.36f, 0, HS * 0.08f);
+		HeadTop = HC.Z + HS * 0.4f;
+	}
+	const float ES = Look.bBunnyHead ? H * 0.11f : H * 0.17f;
+	for (int32 s = -1; s <= 1; s += 2)
+	{
+		const FVector E = EyeC + FVector(0, s * ES * 0.62f, 0);
+		Part(2, E, FVector(ES * 0.5f, ES, ES), White);
+		Part(2, E + FVector(ES * 0.2f, 0, 0), FVector(ES * 0.3f, ES * 0.66f, ES * 0.7f), FLinearColor(0.2f, 0.12f, 0.05f));
+		Part(2, E + FVector(ES * 0.3f, 0, 0), FVector(ES * 0.2f, ES * 0.4f, ES * 0.42f), Dark);
+		Part(2, E + FVector(ES * 0.38f, -ES * 0.12f, ES * 0.16f), FVector(ES * 0.08f, ES * 0.14f, ES * 0.14f), White);
+		if (Look.bGoggles)
+			Part(1, E + FVector(ES * 0.1f, 0, 0), FVector(ES * 1.22f, ES * 1.22f, ES * 0.5f), Brass, FRotator(90, 0, 0));
+	}
+	if (Look.bGoggles) Part(1, EyeC + FVector(-W * 0.3f, 0, 0), FVector(W * 1.02f, W * 0.96f, ES * 0.35f), FLinearColor(0.3f, 0.17f, 0.08f));
+	// smile
+	Part(2, EyeC + FVector(ES * 0.05f, 0, -ES * 1.05f), FVector(ES * 0.3f, ES * 0.9f, ES * 0.22f), FLinearColor(0.12f, 0.06f, 0.08f));
+
+	// ears
+	if (Look.Ears == 1)
+	{
+		for (int32 s = -1; s <= 1; s += 2)
+		{
+			// long, a bit twisted: four soft segments, each turned a little more
+			FVector P(-W * 0.05f, s * W * 0.22f, HeadTop - H * 0.04f);
+			for (int32 k = 0; k < 4; ++k)
+			{
+				const float L = H * 0.17f;
+				P += FVector(-L * 0.08f, s * L * 0.16f, L * 0.78f);
+				Part(2, P, FVector(H * 0.1f, H * 0.085f, L * 1.15f), Look.Body, FRotator(0, 25.f * k, s * -12.f + 8.f * (k % 2 ? 1 : -1)), true);
+			}
+		}
+	}
+	else if (Look.Ears == 2)
+	{
+		for (int32 s = -1; s <= 1; s += 2)
+		{
+			const FVector P(-W * 0.02f, s * H * 0.1f, HeadTop + H * 0.17f);
+			Part(2, P, FVector(H * 0.1f, H * 0.12f, H * 0.4f), Look.Body, FRotator(0, 0, s * -8.f), true);
+			Part(2, P + FVector(H * 0.035f, 0, 0), FVector(H * 0.05f, H * 0.075f, H * 0.32f), Look.EarInner, FRotator(0, 0, s * -8.f));
+		}
+	}
+
+	// clothes / extras
+	if (Look.bApron)
+		Part(2, FVector(W * 0.34f, 0, BodyH * 0.34f + H * 0.05f), FVector(W * 0.3f, W * 0.7f, BodyH * 0.4f), Look.ApronColor);
+	if (Look.bScarf)
+		Part(1, FVector(0, 0, BodyH * 0.66f + H * 0.05f), FVector(W * 1.02f, W * 0.96f, H * 0.08f), Look.ScarfColor);
+	if (Look.bWaistcoat)
+		Part(2, FVector(0, W * 0.38f, BodyH * 0.45f + H * 0.05f), FVector(W * 0.5f, W * 0.24f, BodyH * 0.45f), FLinearColor(0.12f, 0.28f, 0.7f));
+	if (Look.bHat)
+	{
+		Part(1, FVector(0, 0, HeadTop - H * 0.02f), FVector(W * 1.45f, W * 1.45f, H * 0.04f), Look.HatColor);
+		Part(2, FVector(0, 0, HeadTop + H * 0.06f), FVector(W * 0.8f, W * 0.8f, H * 0.3f), Look.HatColor);
+		Part(1, FVector(0, 0, HeadTop + H * 0.03f), FVector(W * 0.82f, W * 0.82f, H * 0.05f), FLinearColor(0.2f, 0.1f, 0.04f));
+	}
+	if (Look.bGnome)
+	{
+		Part(3, FVector(0, 0, HeadTop + H * 0.18f), FVector(W * 0.8f, W * 0.8f, H * 0.5f), FLinearColor(0.85f, 0.08f, 0.06f));
+		Part(2, FVector(W * 0.32f, 0, BodyH * 0.5f), FVector(W * 0.32f, W * 0.6f, BodyH * 0.5f), White);
+	}
+	if (Look.bStick)
+		Part(1, FVector(W * 0.2f, W * 0.62f, H * 0.5f), FVector(H * 0.05f, H * 0.05f, H * 1.0f), FLinearColor(0.35f, 0.2f, 0.08f), FRotator(0, 0, -6));
+}
+
+void AStronkiePlush::BeginPlay()
+{
+	Super::BeginPlay();
+	Build();
+	T = FMath::FRand() * 10.f;
+}
+
+void AStronkiePlush::SetGlow(bool bOn)
+{
+	bGlow = bOn;
+	for (UMaterialInstanceDynamic* M : EarMats)
+		if (M) M->SetVectorParameterValue(TEXT("Color"), bOn ? FLinearColor(0.6f, 0.95f, 1.f) * 2.f : Look.Body);
+}
+
+void AStronkiePlush::Tick(float DeltaTime)
+{
+	Super::Tick(DeltaTime);
+	T += DeltaTime;
+	// soft idle bounce, like a plush toy breathing
+	const float S = 1.f + 0.025f * FMath::Sin(T * 2.6f);
+	BodyPivot->SetRelativeScale3D(FVector(1.f / FMath::Sqrt(S), 1.f / FMath::Sqrt(S), S));
+	if (bGlow)
+		for (UMaterialInstanceDynamic* M : EarMats)
+			if (M) M->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.5f, 0.9f, 1.f) * (1.6f + 0.6f * FMath::Sin(T * 5.f)));
+	if (bFace)
+	{
+		FVector D = FaceTarget - GetActorLocation(); D.Z = 0.f;
+		if (D.SizeSquared() > 1.f)
+		{
+			const float Want = D.Rotation().Yaw;
+			const FRotator R = GetActorRotation();
+			SetActorRotation(FRotator(0.f, FMath::FixedTurn(R.Yaw, Want, 240.f * DeltaTime), 0.f));
+		}
+	}
+}
+
+// ======================================================================= adventure: story file
+
+AStronkieAdventureGameMode::AStronkieAdventureGameMode()
+{
+}
+
+bool AStronkieAdventureGameMode::LoadStory()
+{
+	if (Story.IsValid() && LoadedName == StoryFile) return true;
+	const FString Path = FPaths::ProjectContentDir() / TEXT("StronkieData/Story") / StoryFile;
+	FString Text;
+	if (!FFileHelper::LoadFileToString(Text, *Path))
+	{
+		UE_LOG(LogStronkie, Error, TEXT("Story file not found: %s"), *Path);
+		return false;
+	}
+	TSharedPtr<FJsonObject> Obj;
+	if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Obj) || !Obj.IsValid())
+	{
+		UE_LOG(LogStronkie, Error, TEXT("Story file has a JSON error: %s"), *Path);
+		return false;
+	}
+	Story = Obj;
+	LoadedName = StoryFile;
+	ItemDefs.Reset(); HotspotDefs.Reset(); NpcDefs.Reset(); Dialogues.Reset(); TributeIds.Reset();
+	const TSharedPtr<FJsonObject>* Sub = nullptr;
+	if (Story->TryGetObjectField(TEXT("items"), Sub))
+		for (const auto& P : (*Sub)->Values) ItemDefs.Add(P.Key, P.Value->AsObject());
+	if (Story->TryGetObjectField(TEXT("dialogues"), Sub))
+		for (const auto& P : (*Sub)->Values) Dialogues.Add(P.Key, P.Value->AsObject());
+	if (Story->TryGetObjectField(TEXT("characters"), Sub))
+		for (const auto& P : (*Sub)->Values) NpcDefs.Add(P.Key, P.Value->AsObject());
+	const TArray<TSharedPtr<FJsonValue>>* Arr = nullptr;
+	if (Story->TryGetArrayField(TEXT("hotspots"), Arr))
+		for (const auto& V : *Arr)
+		{
+			const TSharedPtr<FJsonObject> H = V->AsObject();
+			if (H.IsValid()) HotspotDefs.Add(JField(H, TEXT("id")), H);
+		}
+	ScanTributes(MakeShared<FJsonValueObject>(Story));
+	UE_LOG(LogStronkie, Log, TEXT("Story %s: %d items, %d hotspots, %d characters, %d dialogues, %d tributes"),
+		*StoryFile, ItemDefs.Num(), HotspotDefs.Num(), NpcDefs.Num(), Dialogues.Num(), TributeIds.Num());
+	return true;
+}
+
+void AStronkieAdventureGameMode::ScanTributes(const TSharedPtr<FJsonValue>& V)
+{
+	// every ["tribute", id, name] action and every hotspot/character with "tribute": id counts
+	if (!V.IsValid()) return;
+	if (V->Type == EJson::Array)
+	{
+		const TArray<TSharedPtr<FJsonValue>>& A = V->AsArray();
+		if (A.Num() >= 2 && JStr(A[0]) == TEXT("tribute"))
+			TributeIds.Add(JStr(A[1]), A.IsValidIndex(2) ? JStr(A[2]) : JStr(A[1]));
+		for (const auto& E : A) ScanTributes(E);
+	}
+	else if (V->Type == EJson::Object)
+	{
+		const TSharedPtr<FJsonObject> O = V->AsObject();
+		FString T;
+		if (O->TryGetStringField(TEXT("tribute"), T))
+		{
+			FString N = JField(O, TEXT("tribute_name"));
+			TributeIds.Add(T, N.IsEmpty() ? JField(O, TEXT("name")) : N);
+		}
+		for (const auto& P : O->Values) ScanTributes(P.Value);
+	}
+}
+
+FTransform AStronkieAdventureGameMode::GetPlayerSpawn() const
+{
+	AStronkieAdventureGameMode* Self = const_cast<AStronkieAdventureGameMode*>(this);
+	Self->LoadStory();
+	FString SpotName;
+	if (UStronkieSubsystem* K = Kit()) SpotName = K->GetSave()->Data.StorySpot;
+	if (SpotName.IsEmpty() && Story.IsValid())
+	{
+		const TSharedPtr<FJsonObject>* Start = nullptr;
+		if (Story->TryGetObjectField(TEXT("start"), Start)) SpotName = JField(*Start, TEXT("spot"));
+	}
+	FTransform T;
+	if (Scene && !SpotName.IsEmpty() && Scene->FindSpot(FName(*SpotName), T))
+	{
+		T.AddToTranslation(FVector(0, 0, 100));
+		return T;
+	}
+	return Super::GetPlayerSpawn();
+}
+
+// ======================================================================= flags, items, conditions
+
+bool AStronkieAdventureGameMode::HasFlag(const FString& Flag) const
+{
+	UStronkieSubsystem* K = Kit();
+	return K && K->GetSave()->GetProgress(TEXT("story.") + Flag) > 0;
+}
+
+void AStronkieAdventureGameMode::SetFlag(const FString& Flag, bool bOn)
+{
+	if (UStronkieSubsystem* K = Kit()) K->GetSave()->SetProgress(TEXT("story.") + Flag, bOn ? 1 : 0);
+	RefreshWorld();
+}
+
+bool AStronkieAdventureGameMode::HasItem(const FString& Item) const
+{
+	UStronkieSubsystem* K = Kit();
+	return K && K->GetSave()->Data.Inventory.Contains(Item);
+}
+
+void AStronkieAdventureGameMode::GiveItem(const FString& Item)
+{
+	UStronkieSubsystem* K = Kit();
+	if (!K || HasItem(Item)) return;
+	K->GetSave()->Data.Inventory.Add(Item);
+	K->GetSave()->Save();
+	K->GetAudio()->PlaySfx(TEXT("coin"), 0.6f, 0.f, 1.25f);
+	K->GetUI()->ShowMessage(FString::Printf(TEXT("+ %s"), *ItemName(Item)), StronkieStyle::Gold(), 2.f);
+	RebuildInventory();
+	RefreshWorld();
+}
+
+void AStronkieAdventureGameMode::TakeItem(const FString& Item)
+{
+	UStronkieSubsystem* K = Kit();
+	if (!K) return;
+	K->GetSave()->Data.Inventory.Remove(Item);
+	K->GetSave()->Save();
+	if (SelectedItem == Item) SelectedItem.Reset();
+	RebuildInventory();
+	RefreshWorld();
+}
+
+bool AStronkieAdventureGameMode::CheckCond(const FString& C0) const
+{
+	FString C = C0.TrimStartAndEnd();
+	bool bNot = false;
+	if (C.StartsWith(TEXT("!"))) { bNot = true; C.RightChopInline(1); }
+	bool bR = false;
+	if (C.IsEmpty()) bR = true;
+	else if (C.StartsWith(TEXT("has:"))) bR = HasItem(C.RightChop(4));
+	else if (C.StartsWith(TEXT("tribute:"))) { UStronkieSubsystem* K = Kit(); bR = K && K->GetSave()->GetProgress(TEXT("tribute.") + C.RightChop(8)) > 0; }
+	else bR = HasFlag(C);
+	return bNot ? !bR : bR;
+}
+
+bool AStronkieAdventureGameMode::CheckConds(const TArray<TSharedPtr<FJsonValue>>* Conds) const
+{
+	if (!Conds) return true;
+	for (const auto& V : *Conds) if (!CheckCond(JStr(V))) return false;
+	return true;
+}
+
+FString AStronkieAdventureGameMode::ItemName(const FString& Item) const
+{
+	if (const TSharedPtr<FJsonObject>* D = ItemDefs.Find(Item))
+	{
+		const FString N = JField(*D, TEXT("name"));
+		if (!N.IsEmpty()) return N;
+	}
+	return Item;
+}
+
+int32 AStronkieAdventureGameMode::TributesFound() const
+{
+	UStronkieSubsystem* K = Kit();
+	if (!K) return 0;
+	int32 N = 0;
+	for (const auto& P : TributeIds) if (K->GetSave()->GetProgress(TEXT("tribute.") + P.Key) > 0) ++N;
+	return N;
+}
+
+void AStronkieAdventureGameMode::MarkTribute(const FString& Id, const FString& Name)
+{
+	UStronkieSubsystem* K = Kit();
+	if (!K || Id.IsEmpty() || K->GetSave()->GetProgress(TEXT("tribute.") + Id) > 0) return;
+	K->GetSave()->SetProgress(TEXT("tribute.") + Id, 1);
+	const int32 Found = TributesFound();
+	K->GetUI()->ShowMessage(FString::Printf(TEXT("TRIBUTE FOUND  %d / %d\n%s"), Found, TributesTotal(), *(Name.IsEmpty() ? Id : Name)), StronkieStyle::Cyan(), 3.f);
+	K->GetAudio()->PlaySfx(TEXT("menu_select"), 0.7f);
+	if (Found >= 1) K->GetSave()->AwardMedal(TEXT("tribute_first"));
+	if (Found >= 10) K->GetSave()->AwardMedal(TEXT("tribute_hunter"));
+	if (Found >= TributesTotal() && TributesTotal() > 0) K->GetSave()->AwardMedal(TEXT("tribute_master"));
+}
+
+// ======================================================================= world state from flags
+
+void AStronkieAdventureGameMode::RefreshWorld()
+{
+	if (!Story.IsValid()) return;
+	// world groups: "groups": { "moonflower_open": ["moonflower_bloomed"], ... }
+	const TSharedPtr<FJsonObject>* Groups = nullptr;
+	if (Scene && Story->TryGetObjectField(TEXT("groups"), Groups))
+	{
+		for (const auto& P : (*Groups)->Values)
+		{
+			const TArray<TSharedPtr<FJsonValue>>* C = nullptr;
+			if (P.Value->TryGetArray(C)) Scene->SetGroupVisible(FName(*P.Key), CheckConds(C));
+		}
+	}
+	// hotspots: "if": [...] = only there when true
+	for (const auto& P : Hotspots)
+	{
+		if (!P.Value) continue;
+		const TSharedPtr<FJsonObject>* D = HotspotDefs.Find(P.Key);
+		const TArray<TSharedPtr<FJsonValue>>* C = nullptr;
+		const bool bOn = !(D && (*D)->TryGetArrayField(TEXT("if"), C)) || CheckConds(C);
+		P.Value->SetActive(bOn);
+	}
+	// characters: "places": [ {"if": [...], "spot": "x"}, ... ] first match wins, "hidden" spot hides them
+	for (const auto& P : Npcs)
+	{
+		AActor* A = P.Value;
+		const TSharedPtr<FJsonObject>* D = NpcDefs.Find(P.Key);
+		if (!A || !D) continue;
+		const TArray<TSharedPtr<FJsonValue>>* Places = nullptr;
+		if (!(*D)->TryGetArrayField(TEXT("places"), Places)) continue;
+		FString Want = TEXT("hidden");
+		for (const auto& PV : *Places)
+		{
+			const TSharedPtr<FJsonObject> PO = PV->AsObject();
+			const TArray<TSharedPtr<FJsonValue>>* C = nullptr;
+			if (PO.IsValid() && (!PO->TryGetArrayField(TEXT("if"), C) || CheckConds(C))) { Want = JField(PO, TEXT("spot")); break; }
+		}
+		if (NpcSpotNow.FindRef(P.Key) == Want) continue;
+		NpcSpotNow.Add(P.Key, Want);
+		FTransform T;
+		const bool bHidden = Want == TEXT("hidden") || !Scene || !Scene->FindSpot(FName(*Want), T);
+		A->SetActorHiddenInGame(bHidden);
+		if (AStronkieHotspot* H = Hotspots.FindRef(P.Key)) H->SetActive(!bHidden);
+		if (!bHidden)
+		{
+			float Z = 0.f;
+			if (AStronkieCharacter* C = Cast<AStronkieCharacter>(A)) Z = 92.f * C->GetActorScale3D().Z;
+			A->SetActorLocationAndRotation(T.GetLocation() + FVector(0, 0, Z), T.Rotator());
+		}
+	}
+	ApplyNight(HasFlag(TEXT("night")));
+}
+
+void AStronkieAdventureGameMode::ApplyNight(bool bNight)
+{
+	if (bNightApplied == bNight) return;
+	bNightApplied = bNight;
+	for (TActorIterator<AStronkieSky> It(GetWorld()); It; ++It) It->SetNight(bNight);
+}
+
+// ======================================================================= spawning
+
+void AStronkieAdventureGameMode::ResetStory()
+{
+	UStronkieSubsystem* K = Kit();
+	if (!K) return;
+	FStronkieSaveData& D = K->GetSave()->Data;
+	TArray<FString> Keys;
+	for (const auto& P : D.Progress) if (P.Key.StartsWith(TEXT("story."))) Keys.Add(P.Key);
+	for (const FString& Key : Keys) D.Progress.Remove(Key);
+	D.Inventory.Reset();
+	D.StorySpot.Reset();
+	D.Progress.Add(TEXT("story.started"), 1);
+	K->GetSave()->Save();
+}
+
+void AStronkieAdventureGameMode::SpawnPickups()
+{
+	// (no coins in an adventure) - load the story and put its characters and hotspots in the world
+	LoadStory();
+	SpawnStoryActors();
+}
+
+void AStronkieAdventureGameMode::SpawnStoryActors()
+{
+	if (!Story.IsValid() || !Scene) return;
+	UWorld* W = GetWorld();
+	FActorSpawnParameters SP;
+	SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+	// characters
+	for (const auto& P : NpcDefs)
+	{
+		const TSharedPtr<FJsonObject>& D = P.Value;
+		AActor* A = nullptr;
+		const FTransform Hidden(FVector(0, 0, -50000));
+		if (JField(D, TEXT("type")) == TEXT("human"))
+		{
+			AStronkieCharacter* C = W->SpawnActorDeferred<AStronkieCharacter>(AStronkieCharacter::StaticClass(), Hidden, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+			if (!C) continue;
+			C->bShowcase = true;
+			C->AutoPossessAI = EAutoPossessAI::Disabled;
+			C->LookMesh = JField(D, TEXT("mesh"));
+			const TArray<TSharedPtr<FJsonValue>>* Cols = nullptr;
+			if (D->TryGetArrayField(TEXT("colors"), Cols))
+				for (const auto& CV : *Cols) C->LookColors.Add(JColor(CV->AsArray()));
+			double Scale = 1.0;
+			if (D->TryGetNumberField(TEXT("scale"), Scale)) C->LookScale = (float)Scale;
+			C->GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
+			C->FinishSpawning(Hidden);
+			A = C;
+		}
+		else
+		{
+			AStronkiePlush* PL = W->SpawnActorDeferred<AStronkiePlush>(AStronkiePlush::StaticClass(), Hidden, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+			if (!PL) continue;
+			const TSharedPtr<FJsonObject>* L = nullptr;
+			if (D->TryGetObjectField(TEXT("plush"), L))
+			{
+				double N = 0; bool B = false;
+				const TArray<TSharedPtr<FJsonValue>>* CA = nullptr;
+				if ((*L)->TryGetNumberField(TEXT("height"), N)) PL->Look.Height = (float)N;
+				if ((*L)->TryGetArrayField(TEXT("body"), CA)) PL->Look.Body = JColor(*CA);
+				if ((*L)->TryGetArrayField(TEXT("belly"), CA)) PL->Look.Belly = JColor(*CA);
+				if ((*L)->TryGetArrayField(TEXT("hat_color"), CA)) PL->Look.HatColor = JColor(*CA);
+				if ((*L)->TryGetArrayField(TEXT("apron_color"), CA)) PL->Look.ApronColor = JColor(*CA);
+				if ((*L)->TryGetArrayField(TEXT("scarf_color"), CA)) PL->Look.ScarfColor = JColor(*CA);
+				if ((*L)->TryGetNumberField(TEXT("ears"), N)) PL->Look.Ears = (int32)N;
+				if ((*L)->TryGetBoolField(TEXT("goggles"), B)) PL->Look.bGoggles = B;
+				if ((*L)->TryGetBoolField(TEXT("hat"), B)) PL->Look.bHat = B;
+				if ((*L)->TryGetBoolField(TEXT("apron"), B)) PL->Look.bApron = B;
+				if ((*L)->TryGetBoolField(TEXT("scarf"), B)) PL->Look.bScarf = B;
+				if ((*L)->TryGetBoolField(TEXT("stick"), B)) PL->Look.bStick = B;
+				if ((*L)->TryGetBoolField(TEXT("bunny_head"), B)) PL->Look.bBunnyHead = B;
+				if ((*L)->TryGetBoolField(TEXT("waistcoat"), B)) PL->Look.bWaistcoat = B;
+				if ((*L)->TryGetBoolField(TEXT("gnome"), B)) PL->Look.bGnome = B;
+			}
+			PL->FinishSpawning(Hidden);
+			PL->Build();
+			A = PL;
+		}
+		Npcs.Add(P.Key, A);
+		// every character is also a hotspot
+		AStronkieHotspot* H = W->SpawnActor<AStronkieHotspot>(AStronkieHotspot::StaticClass(), Hidden, SP);
+		if (H)
+		{
+			double R = 170.0, CR = 70.0;
+			D->TryGetNumberField(TEXT("radius"), R);
+			D->TryGetNumberField(TEXT("click"), CR);
+			H->Setup(P.Key, JField(D, TEXT("name")), (float)R, (float)CR);
+			H->Follow = A;
+			H->FollowZ = JField(D, TEXT("type")) == TEXT("human") ? 0.f : 50.f;
+			Hotspots.Add(P.Key, H);
+		}
+	}
+	// hotspots (objects, doors, tributes)
+	for (const auto& P : HotspotDefs)
+	{
+		const TSharedPtr<FJsonObject>& D = P.Value;
+		FTransform T;
+		const FString SpotName = JField(D, TEXT("spot"));
+		FVector Loc;
+		const TArray<TSharedPtr<FJsonValue>>* At = nullptr;
+		if (D->TryGetArrayField(TEXT("at"), At) && At->Num() >= 3)
+			Loc = FVector((*At)[0]->AsNumber(), (*At)[1]->AsNumber(), (*At)[2]->AsNumber());
+		else if (Scene->FindSpot(FName(*(SpotName.IsEmpty() ? P.Key : SpotName)), T))
+			Loc = T.GetLocation();
+		else
+		{
+			UE_LOG(LogStronkie, Warning, TEXT("Hotspot %s has no place (spot / at)"), *P.Key);
+			continue;
+		}
+		AStronkieHotspot* H = W->SpawnActor<AStronkieHotspot>(AStronkieHotspot::StaticClass(), FTransform(Loc), SP);
+		if (!H) continue;
+		double R = 180.0, CR = 90.0;
+		D->TryGetNumberField(TEXT("radius"), R);
+		D->TryGetNumberField(TEXT("click"), CR);
+		H->Setup(P.Key, JField(D, TEXT("name")), (float)R, (float)CR);
+		const FString Stand = JField(D, TEXT("stand"));
+		if (!Stand.IsEmpty() && Scene->FindSpot(FName(*Stand), T)) { H->bHasStand = true; H->StandAt = T.GetLocation(); }
+		Hotspots.Add(P.Key, H);
+	}
+	if (UStronkieSubsystem* K = Kit()) K->GetSave()->SetProgress(TEXT("tributes_total"), TributeIds.Num(), false);
+	RefreshWorld();
+}
+
+// ======================================================================= begin play / tick
+
+void AStronkieAdventureGameMode::BeginPlay()
+{
+	UStronkieSubsystem* K = Kit();
+	const bool bNew = K ? (K->bNewGame || K->GetSave()->GetProgress(TEXT("story.started")) == 0) : true;
+	if (K && bNew) ResetStory();
+	Super::BeginPlay();
+	if (!K) return;
+	K->bAdventureCursor = true;
+	bStartIntro = bNew;
+	K->bNewGame = false;   // a restart from the pause menu continues
+	if (bNew && Story.IsValid())
+	{
+		const TSharedPtr<FJsonObject>* Start = nullptr;
+		const TArray<TSharedPtr<FJsonValue>>* Do = nullptr;
+		if (Story->TryGetObjectField(TEXT("start"), Start) && (*Start)->TryGetArrayField(TEXT("do"), Do)) Enqueue(*Do);
+	}
+	RebuildInventory();
+}
+
+AStronkieCharacter* AStronkieAdventureGameMode::Player() const
+{
+	return Cast<AStronkieCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+}
+
+AActor* AStronkieAdventureGameMode::NpcActor(const FString& Id) const
+{
+	const TObjectPtr<AActor>* A = Npcs.Find(Id.ToLower());
+	if (!A) A = Npcs.Find(Id);
+	return A ? A->Get() : nullptr;
+}
+
+AStronkieHotspot* AStronkieAdventureGameMode::HotspotFromActor(AActor* A) const
+{
+	if (!A) return nullptr;
+	if (AStronkieHotspot* H = Cast<AStronkieHotspot>(A)) return H->bActive ? H : nullptr;
+	for (const auto& P : Npcs)
+		if (P.Value == A)
+		{
+			AStronkieHotspot* H = Hotspots.FindRef(P.Key);
+			return (H && H->bActive) ? H : nullptr;
+		}
+	return nullptr;
+}
+
+bool AStronkieAdventureGameMode::IsBusy() const
+{
+	return Wait != EWait::None || Queue.Num() > 0;
+}
+
+void AStronkieAdventureGameMode::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	UStronkieSubsystem* K = Kit();
+	if (!K || bWaitShaders) return;
+	const float Dt = FMath::Min((float)FApp::GetDeltaTime(), 0.1f);
+	if (AreaShow > 0.f) AreaShow -= Dt;
+	if (bPaused || K->GetUI()->WantsCursor()) return;   // pause menu / DEV menu open
+
+	AStronkieCharacter* P = Player();
+	if (P) P->bControlsLocked = IsBusy();
+	UStronkieInput* In = K->GetInput();
+
+	// --- the story runs
+	StepQueue(Dt);
+
+	// --- mouse: hover, click
+	APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0);
+	HoverText.Reset();
+	AStronkieHotspot* Hover = nullptr;
+	FHitResult Hit;
+	const bool bHit = PC && PC->GetHitResultUnderCursor(ECC_Visibility, false, Hit);
+	if (bHit) Hover = HotspotFromActor(Hit.GetActor());
+	if (Hover) HoverText = Hover->DisplayName;
+
+	if (Wait == EWait::Say)
+	{
+		if (In->WasPressed(EKeys::LeftMouseButton) || In->State.bConfirm || In->WasPressed(EKeys::E) || In->WasPressed(EKeys::RightMouseButton)) Advance();
+	}
+	else if (Wait == EWait::Choice)
+	{
+		// keys / pad / joystick for the choices (the mouse clicks them directly)
+		const FStronkieInputState& S = In->State;
+		if (S.bMenuUp) ChoiceSel = (ChoiceSel + Choices.Num() - 1) % FMath::Max(1, Choices.Num());
+		if (S.bMenuDown) ChoiceSel = (ChoiceSel + 1) % FMath::Max(1, Choices.Num());
+		if (S.bConfirm || In->WasPressed(EKeys::E)) PickChoice(ChoiceSel);
+		static const FKey Digits[9] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine };
+		for (int32 i = 0; i < 9 && Wait == EWait::Choice; ++i) if (In->WasPressed(Digits[i])) PickChoice(i);
+	}
+	else if (Wait == EWait::Card)
+	{
+		if (SayAge > 0.6f && (In->WasPressed(EKeys::LeftMouseButton) || In->State.bConfirm)) Advance();
+	}
+	else if (!IsBusy() && P)
+	{
+		const bool bL = In->WasPressed(EKeys::LeftMouseButton);
+		const bool bR = In->WasPressed(EKeys::RightMouseButton);
+		if ((bL || bR) && Hover)
+		{
+			EVerb V = bR ? EVerb::Look : Verb;
+			FString Item = bR ? FString() : SelectedItem;
+			if (!Item.IsEmpty()) V = EVerb::Use;
+			Interact(Hover->Id, V, Item);
+		}
+		else if (bL && bHit)
+		{
+			P->WalkTo(Hit.Location, 60.f);
+			SelectedItem.Reset();
+			Verb = EVerb::Walk;
+		}
+		// pad / joystick: action button = use the nearest hotspot
+		if (In->State.bAction && !bL && !bR)
+		{
+			AStronkieHotspot* Best = nullptr; float BestD = 400.f;
+			for (const auto& HP : Hotspots)
+			{
+				if (!HP.Value || !HP.Value->bActive) continue;
+				const float D = FVector::Dist2D(HP.Value->GetActorLocation(), P->GetActorLocation());
+				if (D < BestD) { BestD = D; Best = HP.Value; }
+			}
+			if (Best) Interact(Best->Id, SelectedItem.IsEmpty() ? EVerb::Walk : EVerb::Use, SelectedItem);
+		}
+	}
+	SayAge += Dt;
+	SayChars += Dt * 55.f;
+	UpdateArea(Dt);
+}
+
+void AStronkieAdventureGameMode::UpdateArea(float Dt)
+{
+	AreaCheck -= Dt;
+	if (AreaCheck > 0.f || !Story.IsValid() || !Scene) return;
+	AreaCheck = 0.5f;
+	AStronkieCharacter* P = Player();
+	const TArray<TSharedPtr<FJsonValue>>* Areas = nullptr;
+	if (!P || !Story->TryGetArrayField(TEXT("areas"), Areas)) return;
+	for (const auto& AV : *Areas)
+	{
+		const TSharedPtr<FJsonObject> A = AV->AsObject();
+		FTransform T;
+		double R = 3000.0;
+		A->TryGetNumberField(TEXT("radius"), R);
+		if (!Scene->FindSpot(FName(*JField(A, TEXT("spot"))), T)) continue;
+		if (FVector::Dist2D(T.GetLocation(), P->GetActorLocation()) > R) continue;
+		const FString Name = JField(A, TEXT("name"));
+		if (Name != AreaName)
+		{
+			AreaName = Name; AreaShow = 3.5f;
+			if (UStronkieSubsystem* K = Kit())
+			{
+				K->GetSave()->Data.StorySpot = JField(A, TEXT("spot"));
+				K->GetSave()->Save();
+				FString Music = JField(A, HasFlag(TEXT("night")) ? TEXT("night_music") : TEXT("music"));
+				if (Music.IsEmpty()) Music = JField(A, TEXT("music"));
+				if (!Music.IsEmpty() && Wait != EWait::Dance) K->GetAudio()->PlayMusic(Music, true, 1.5f);
+			}
+		}
+		return;
+	}
+}
+
+// ======================================================================= interaction
+
+void AStronkieAdventureGameMode::Interact(const FString& HotspotId, EVerb V, const FString& Item)
+{
+	AStronkieHotspot* H = Hotspots.FindRef(HotspotId);
+	AStronkieCharacter* P = Player();
+	if (!H || !P) return;
+	const FVector Target = H->bHasStand ? H->StandAt : H->GetActorLocation();
+	const float R = H->bHasStand ? 60.f : H->Radius;
+	TWeakObjectPtr<AStronkieAdventureGameMode> Self(this);
+	P->WalkTo(Target, R, [Self, HotspotId, V, Item]()
+	{
+		if (Self.IsValid()) Self->DoInteraction(HotspotId, V, Item);
+	});
+}
+
+void AStronkieAdventureGameMode::FaceNpc(const FString& NpcId)
+{
+	AActor* A = NpcActor(NpcId);
+	AStronkieCharacter* P = Player();
+	if (!A || !P) return;
+	if (AStronkiePlush* PL = Cast<AStronkiePlush>(A)) PL->FaceTowards(P->GetActorLocation());
+	else
+	{
+		FVector D = P->GetActorLocation() - A->GetActorLocation(); D.Z = 0;
+		if (!D.IsNearlyZero()) A->SetActorRotation(FRotator(0, D.Rotation().Yaw, 0));
+	}
+	FVector D2 = A->GetActorLocation() - P->GetActorLocation(); D2.Z = 0;
+	if (!D2.IsNearlyZero()) P->SetActorRotation(FRotator(0, D2.Rotation().Yaw, 0));
+}
+
+void AStronkieAdventureGameMode::DoInteraction(const FString& HotspotId, EVerb V, const FString& Item)
+{
+	AStronkieHotspot* H = Hotspots.FindRef(HotspotId);
+	AStronkieCharacter* P = Player();
+	if (!H) return;
+	if (P)
+	{
+		FVector D = H->GetActorLocation() - P->GetActorLocation(); D.Z = 0;
+		if (!D.IsNearlyZero()) P->SetActorRotation(FRotator(0, D.Rotation().Yaw, 0));
+	}
+	const bool bNpc = NpcDefs.Contains(HotspotId);
+	const TSharedPtr<FJsonObject> D = bNpc ? NpcDefs.FindRef(HotspotId) : HotspotDefs.FindRef(HotspotId);
+	if (!D.IsValid()) return;
+	if (bNpc) FaceNpc(HotspotId);
+
+	// Walk to = the obvious thing: talk to people, use / look at things
+	if (V == EVerb::Walk)
+	{
+		if (bNpc) V = EVerb::Talk;
+		else V = D->HasField(TEXT("use")) ? EVerb::Use : EVerb::Look;
+	}
+	// tributes count the first time you do anything with them
+	FString TribId;
+	if (D->TryGetStringField(TEXT("tribute"), TribId))
+	{
+		FString TN = JField(D, TEXT("tribute_name"));
+		MarkTribute(TribId, TN.IsEmpty() ? JField(D, TEXT("name")) : TN);
+	}
+
+	const FString Name = JField(D, TEXT("name"));
+	bool bDone = false;
+	if (V == EVerb::Look) bDone = RunRules(D->TryGetField(TEXT("look")), TEXT("Pilot"));
+	else if (V == EVerb::Talk) bDone = RunRules(D->TryGetField(TEXT("talk")), TEXT("Pilot"));
+	else if (V == EVerb::Use && Item.IsEmpty()) bDone = RunRules(D->TryGetField(TEXT("use")), TEXT("Pilot"));
+	else if (V == EVerb::Use)
+	{
+		const TSharedPtr<FJsonObject>* Items = nullptr;
+		if (D->TryGetObjectField(TEXT("items"), Items))
+		{
+			bDone = RunRules((*Items)->TryGetField(Item), TEXT("Pilot"));
+			if (!bDone) bDone = RunRules((*Items)->TryGetField(TEXT("*")), TEXT("Pilot"));
+		}
+	}
+	if (!bDone)
+	{
+		// friendly defaults - never a dead end, just a line
+		if (V == EVerb::Look) Say(TEXT("Pilot"), FString::Printf(TEXT("It's %s."), *Name));
+		else if (V == EVerb::Talk) Say(TEXT("Pilot"), bNpc ? TEXT("Uh. Hi.") : FString::Printf(TEXT("I don't think %s wants to talk."), *Name));
+		else if (Item.IsEmpty()) Say(TEXT("Pilot"), TEXT("I can't do anything with that."));
+		else Say(TEXT("Pilot"), FString::Printf(TEXT("Using the %s on that won't help."), *ItemName(Item)));
+	}
+	SelectedItem.Reset();
+	Verb = EVerb::Walk;
+}
+
+bool AStronkieAdventureGameMode::RunRules(const TSharedPtr<FJsonValue>& Rules, const FString& DefaultSpeaker)
+{
+	if (!Rules.IsValid()) return false;
+	if (Rules->Type == EJson::String) { Say(DefaultSpeaker, Rules->AsString()); return true; }
+	TArray<TSharedPtr<FJsonValue>> List;
+	if (Rules->Type == EJson::Object) List.Add(Rules);
+	else if (Rules->Type == EJson::Array)
+	{
+		const TArray<TSharedPtr<FJsonValue>>& A = Rules->AsArray();
+		if (A.Num() > 0 && A[0]->Type == EJson::Array) { Enqueue(A); return true; }   // plain list of actions
+		List = A;
+	}
+	for (const auto& RV : List)
+	{
+		const TSharedPtr<FJsonObject> R = RV->AsObject();
+		if (!R.IsValid()) continue;
+		const TArray<TSharedPtr<FJsonValue>>* C = nullptr;
+		if (R->TryGetArrayField(TEXT("if"), C) && !CheckConds(C)) continue;
+		FString Line;
+		if (R->TryGetStringField(TEXT("say"), Line)) Say(DefaultSpeaker, Line);
+		const TArray<TSharedPtr<FJsonValue>>* Do = nullptr;
+		if (R->TryGetArrayField(TEXT("do"), Do)) Enqueue(*Do);
+		return true;
+	}
+	return false;
+}
+
+void AStronkieAdventureGameMode::Say(const FString& Speaker, const FString& Text)
+{
+	TArray<TSharedPtr<FJsonValue>> A;
+	A.Add(MakeShared<FJsonValueArray>(MakeAction({ TEXT("say"), Speaker, Text })));
+	Enqueue(A);
+}
+
+void AStronkieAdventureGameMode::LookAtItem(const FString& Item)
+{
+	const TSharedPtr<FJsonObject>* D = ItemDefs.Find(Item);
+	if (!D || !RunRules((*D)->TryGetField(TEXT("look")), TEXT("Pilot"))) Say(TEXT("Pilot"), FString::Printf(TEXT("My %s."), *ItemName(Item)));
+}
+
+void AStronkieAdventureGameMode::Combine(const FString& A, const FString& B)
+{
+	for (int32 Pass = 0; Pass < 2; ++Pass)
+	{
+		const FString X = Pass == 0 ? A : B, Y = Pass == 0 ? B : A;
+		const TSharedPtr<FJsonObject>* D = ItemDefs.Find(X);
+		const TSharedPtr<FJsonObject>* Comb = nullptr;
+		if (D && (*D)->TryGetObjectField(TEXT("combine"), Comb) && RunRules((*Comb)->TryGetField(Y), TEXT("Pilot"))) return;
+	}
+	Say(TEXT("Pilot"), FString::Printf(TEXT("The %s and the %s don't go together."), *ItemName(A), *ItemName(B)));
+}
+
+void AStronkieAdventureGameMode::ClickItem(const FString& Item, bool bRight)
+{
+	if (IsBusy()) return;
+	if (UStronkieSubsystem* K = Kit()) K->GetAudio()->PlaySfx(TEXT("menu_move"), 0.6f);
+	if (bRight || Verb == EVerb::Look) { SelectedItem.Reset(); Verb = EVerb::Walk; LookAtItem(Item); return; }
+	if (SelectedItem == Item) { SelectedItem.Reset(); return; }
+	if (!SelectedItem.IsEmpty()) { const FString First = SelectedItem; SelectedItem.Reset(); Verb = EVerb::Walk; Combine(First, Item); return; }
+	SelectedItem = Item;
+	Verb = EVerb::Use;
+}
+
+// ======================================================================= the action queue
+
+void AStronkieAdventureGameMode::Enqueue(const TArray<TSharedPtr<FJsonValue>>& Actions, bool bFront)
+{
+	if (bFront) Queue.Insert(Actions, 0);
+	else Queue.Append(Actions);
+}
+
+void AStronkieAdventureGameMode::RunActions(const TArray<TSharedPtr<FJsonValue>>& Actions)
+{
+	Enqueue(Actions);
+}
+
+void AStronkieAdventureGameMode::StepQueue(float Dt)
+{
+	// waits
+	if (Wait == EWait::Time || Wait == EWait::Walk)
+	{
+		WaitTime -= Dt;
+		AStronkieCharacter* P = Player();
+		const bool bWalking = Wait == EWait::Walk && P && P->IsWalkingToTarget();
+		if (WaitTime > 0.f && (Wait == EWait::Time || bWalking)) return;
+		Wait = EWait::None;
+	}
+	if (Wait == EWait::Dance)
+	{
+		DanceTime -= Dt;
+		DanceAngle += 55.f * Dt;
+		FTransform C;
+		AStronkieCharacter* P = Player();
+		AActor* Partner = nullptr;
+		const TSharedPtr<FJsonObject>* DD = nullptr;
+		if (Story->TryGetObjectField(TEXT("dance"), DD)) Partner = NpcActor(JField(*DD, TEXT("partner")));
+		if (Scene && Scene->FindSpot(TEXT("dance"), C) && P)
+		{
+			const FVector Ctr = C.GetLocation();
+			const FVector Off = FRotator(0, DanceAngle, 0).RotateVector(FVector(110, 0, 0));
+			P->SetActorLocation(Ctr + Off + FVector(0, 0, 95));
+			P->SetActorRotation(FRotator(0, (-Off).Rotation().Yaw, 0));
+			if (Partner)
+			{
+				Partner->SetActorLocation(Ctr - Off + FVector(0, 0, Cast<AStronkieCharacter>(Partner) ? 92.f * Partner->GetActorScale3D().Z : 0.f));
+				Partner->SetActorRotation(FRotator(0, Off.Rotation().Yaw, 0));
+			}
+		}
+		// the song's words
+		LyricTime -= Dt;
+		const TArray<TSharedPtr<FJsonValue>>* Lyrics = nullptr;
+		if (LyricTime <= 0.f && DD && (*DD)->TryGetArrayField(TEXT("lyrics"), Lyrics) && Lyrics->IsValidIndex(LyricIndex))
+		{
+			if (UStronkieSubsystem* K = Kit()) K->GetUI()->ShowMessage((*Lyrics)[LyricIndex]->AsString(), FLinearColor(0.75f, 0.85f, 1.f), 3.4f);
+			++LyricIndex; LyricTime = 3.6f;
+		}
+		if (DanceTime > 0.f) return;
+		Wait = EWait::None;
+		NpcSpotNow.Reset();   // put everybody back where the story wants them
+	}
+	if (Wait != EWait::None) return;
+	int32 Guard = 0;
+	while (Queue.Num() > 0 && Wait == EWait::None && ++Guard < 200)
+	{
+		const TSharedPtr<FJsonValue> V = Queue[0];
+		Queue.RemoveAt(0);
+		if (V.IsValid() && V->Type == EJson::Array) Exec(V->AsArray());
+	}
+}
+
+bool AStronkieAdventureGameMode::Exec(const TArray<TSharedPtr<FJsonValue>>& A)
+{
+	UStronkieSubsystem* K = Kit();
+	if (!K || A.Num() == 0) return false;
+	const FString Op = JStr(A[0]);
+	const FString A1 = A.IsValidIndex(1) ? JStr(A[1]) : FString();
+	const FString A2 = A.IsValidIndex(2) ? JStr(A[2]) : FString();
+
+	if (Op == TEXT("say"))
+	{
+		SayName = A1; SayText = A2; SayPortrait = SpeakerPortrait(A1);
+		SayChars = 0.f; SayAge = 0.f;
+		if (NpcDefs.Contains(A1.ToLower())) FaceNpc(A1.ToLower());
+		Wait = EWait::Say;
+		return true;
+	}
+	if (Op == TEXT("give")) { GiveItem(A1); return false; }
+	if (Op == TEXT("take")) { TakeItem(A1); return false; }
+	if (Op == TEXT("set")) { SetFlag(A1, true); return false; }
+	if (Op == TEXT("unset")) { SetFlag(A1, false); return false; }
+	if (Op == TEXT("medal")) { K->GetSave()->AwardMedal(A1); return false; }
+	if (Op == TEXT("tribute")) { MarkTribute(A1, A2); return false; }
+	if (Op == TEXT("music")) { K->GetAudio()->PlayMusic(A1, true, 1.2f); return false; }
+	if (Op == TEXT("sfx")) { K->GetAudio()->PlaySfx(A1); return false; }
+	if (Op == TEXT("night")) { SetFlag(TEXT("night"), true); return false; }
+	if (Op == TEXT("day")) { SetFlag(TEXT("night"), false); return false; }
+	if (Op == TEXT("glow"))
+	{
+		if (AStronkiePlush* PL = Cast<AStronkiePlush>(NpcActor(A1))) PL->SetGlow(A2 != TEXT("0"));
+		return false;
+	}
+	if (Op == TEXT("wait")) { WaitTime = FCString::Atof(*A1); Wait = EWait::Time; return true; }
+	if (Op == TEXT("dialogue")) { StartNode(A1, A2.IsEmpty() ? TEXT("start") : A2); return false; }
+	if (Op == TEXT("__choices")) { ShowChoices(A1, A2); return Wait != EWait::None; }
+	if (Op == TEXT("travel"))
+	{
+		Travel(A1, true);
+		WaitTime = 0.9f; Wait = EWait::Time;
+		return true;
+	}
+	if (Op == TEXT("walk"))
+	{
+		FTransform T;
+		if (Scene && Scene->FindSpot(FName(*A1), T) && Player())
+		{
+			Player()->WalkTo(T.GetLocation(), 50.f);
+			WaitTime = 8.f; Wait = EWait::Walk;
+			return true;
+		}
+		return false;
+	}
+	if (Op == TEXT("card") || Op == TEXT("end"))
+	{
+		CardArt = Op == TEXT("card") ? A1 : FString();
+		CardText = Op == TEXT("card") ? A2 : A1;
+		bCardEndsGame = Op == TEXT("end");
+		SayAge = 0.f;
+		Wait = EWait::Card;
+		if (bCardEndsGame) SetFlag(TEXT("chapter_done"), true);
+		return true;
+	}
+	if (Op == TEXT("dance"))
+	{
+		DanceTime = A1.IsEmpty() ? 20.f : FCString::Atof(*A1);
+		DanceAngle = 0.f; LyricTime = 1.f; LyricIndex = 0;
+		const TSharedPtr<FJsonObject>* DD = nullptr;
+		if (Story->TryGetObjectField(TEXT("dance"), DD))
+		{
+			const FString M = JField(*DD, TEXT("music"));
+			if (!M.IsEmpty()) K->GetAudio()->PlayMusic(M, true, 1.f);
+		}
+		Wait = EWait::Dance;
+		return true;
+	}
+	UE_LOG(LogStronkie, Warning, TEXT("Unknown story action: %s"), *Op);
+	return false;
+}
+
+void AStronkieAdventureGameMode::Travel(const FString& Spot, bool bFade)
+{
+	FTransform T;
+	AStronkieCharacter* P = Player();
+	if (!Scene || !P || !Scene->FindSpot(FName(*Spot), T))
+	{
+		UE_LOG(LogStronkie, Warning, TEXT("Travel: unknown spot %s"), *Spot);
+		return;
+	}
+	if (UStronkieSubsystem* K = Kit())
+	{
+		if (bFade) { K->GetUI()->FadeTo(1.f, 0.f); K->GetUI()->FadeTo(0.f, 0.8f); }
+		K->GetSave()->Data.StorySpot = Spot;
+		K->GetSave()->Save();
+	}
+	P->StopWalking();
+	P->TeleportToSpot(T.GetLocation() + FVector(0, 0, 100), T.Rotator().Yaw);
+	AreaCheck = 0.f;
+}
+
+void AStronkieAdventureGameMode::Advance()
+{
+	if (Wait == EWait::Say)
+	{
+		if (SayChars < SayText.Len()) { SayChars = 1000.f; return; }   // first click: show the whole line
+		Wait = EWait::None;
+		SayText.Reset(); SayName.Reset();
+	}
+	else if (Wait == EWait::Card)
+	{
+		Wait = EWait::None;
+		const bool bEnd = bCardEndsGame;
+		CardText.Reset(); CardArt.Reset(); bCardEndsGame = false;
+		if (bEnd) if (UStronkieSubsystem* K = Kit()) K->GoToTitle();
+	}
+	if (UStronkieSubsystem* K = Kit()) K->GetInput()->Consume();
+}
+
+// ======================================================================= dialogue trees
+
+void AStronkieAdventureGameMode::StartNode(const FString& Dlg, const FString& Node)
+{
+	const TSharedPtr<FJsonObject>* D = Dialogues.Find(Dlg);
+	const TSharedPtr<FJsonObject>* N = nullptr;
+	if (!D || !(*D)->TryGetObjectField(Node, N))
+	{
+		UE_LOG(LogStronkie, Warning, TEXT("Dialogue %s / %s not found"), *Dlg, *Node);
+		return;
+	}
+	TArray<TSharedPtr<FJsonValue>> Run;
+	// a node can jump elsewhere when a condition is true: "goto": [{"if": [...], "node": "x"}]
+	const TArray<TSharedPtr<FJsonValue>>* Goto = nullptr;
+	if ((*N)->TryGetArrayField(TEXT("goto"), Goto))
+		for (const auto& GV : *Goto)
+		{
+			const TSharedPtr<FJsonObject> G = GV->AsObject();
+			const TArray<TSharedPtr<FJsonValue>>* C = nullptr;
+			if (G.IsValid() && (!G->TryGetArrayField(TEXT("if"), C) || CheckConds(C))) { StartNode(Dlg, JField(G, TEXT("node"))); return; }
+		}
+	const TArray<TSharedPtr<FJsonValue>>* Do = nullptr;
+	if ((*N)->TryGetArrayField(TEXT("do"), Do)) Run.Append(*Do);
+	Run.Add(MakeShared<FJsonValueArray>(MakeAction({ TEXT("__choices"), Dlg, Node })));
+	Enqueue(Run, true);
+}
+
+void AStronkieAdventureGameMode::ShowChoices(const FString& Dlg, const FString& Node)
+{
+	Choices.Reset();
+	const TSharedPtr<FJsonObject>* D = Dialogues.Find(Dlg);
+	const TSharedPtr<FJsonObject>* N = nullptr;
+	if (!D || !(*D)->TryGetObjectField(Node, N)) return;
+	const TArray<TSharedPtr<FJsonValue>>* List = nullptr;
+	if ((*N)->TryGetArrayField(TEXT("choices"), List))
+	{
+		for (int32 i = 0; i < List->Num(); ++i)
+		{
+			const TSharedPtr<FJsonObject> C = (*List)[i]->AsObject();
+			if (!C.IsValid()) continue;
+			const TArray<TSharedPtr<FJsonValue>>* Cond = nullptr;
+			if (C->TryGetArrayField(TEXT("if"), Cond) && !CheckConds(Cond)) continue;
+			const FString Key = FString::Printf(TEXT("said.%s.%s.%d"), *Dlg, *Node, i);
+			bool bOnce = false;
+			if (C->TryGetBoolField(TEXT("once"), bOnce) && bOnce && HasFlag(Key)) continue;
+			FChoice Ch; Ch.Text = JField(C, TEXT("text")); Ch.Obj = C; Ch.Dlg = Dlg; Ch.Key = Key;
+			Choices.Add(Ch);
+		}
+	}
+	if (Choices.Num() > 0)
+	{
+		Wait = EWait::Choice;
+		ChoiceSel = 0;
+		RebuildChoices();
+		return;
+	}
+	const FString Next = JField(*N, TEXT("next"));
+	if (!Next.IsEmpty()) StartNode(Dlg, Next);
+}
+
+void AStronkieAdventureGameMode::PickChoice(int32 Index)
+{
+	if (Wait != EWait::Choice || !Choices.IsValidIndex(Index)) return;
+	const FChoice Ch = Choices[Index];
+	Choices.Reset();
+	RebuildChoices();
+	Wait = EWait::None;
+	if (UStronkieSubsystem* K = Kit()) { K->GetAudio()->PlaySfx(TEXT("menu_select"), 0.6f); K->GetInput()->Consume(); }
+	bool bOnce = false;
+	if (Ch.Obj->TryGetBoolField(TEXT("once"), bOnce) && bOnce) SetFlag(Ch.Key, true);
+	TArray<TSharedPtr<FJsonValue>> Run;
+	// the Pilot says what you picked (unless the choice says "quiet")
+	bool bQuiet = false;
+	Ch.Obj->TryGetBoolField(TEXT("quiet"), bQuiet);
+	FString Line = JField(Ch.Obj, TEXT("line"));
+	if (Line.IsEmpty() && !bQuiet) Line = Ch.Text;
+	if (!Line.IsEmpty()) Run.Add(MakeShared<FJsonValueArray>(MakeAction({ TEXT("say"), TEXT("Pilot"), Line })));
+	const TArray<TSharedPtr<FJsonValue>>* Do = nullptr;
+	if (Ch.Obj->TryGetArrayField(TEXT("do"), Do)) Run.Append(*Do);
+	const FString Next = JField(Ch.Obj, TEXT("next"));
+	if (!Next.IsEmpty()) Run.Add(MakeShared<FJsonValueArray>(MakeAction({ TEXT("dialogue"), Ch.Dlg, Next })));
+	Enqueue(Run, true);
+}
+
+// ======================================================================= pictures
+
+const FSlateBrush* AStronkieAdventureGameMode::Brush(const FString& ArtFile)
+{
+	if (ArtFile.IsEmpty()) return nullptr;
+	if (const TSharedPtr<FSlateBrush>* B = Brushes.Find(ArtFile)) return B->Get();
+	UTexture2D* Tex = FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir() / TEXT("StronkieData/Art") / ArtFile);
+	TSharedPtr<FSlateBrush> B = MakeShared<FSlateBrush>();
+	if (Tex)
+	{
+		Textures.Add(ArtFile, Tex);
+		B->SetResourceObject(Tex);
+		B->ImageSize = FVector2D(Tex->GetSizeX(), Tex->GetSizeY());
+	}
+	else
+	{
+		UE_LOG(LogStronkie, Warning, TEXT("Picture not found: %s"), *ArtFile);
+		B->DrawAs = ESlateBrushDrawType::NoDrawType;
+	}
+	Brushes.Add(ArtFile, B);
+	return B.Get();
+}
+
+FString AStronkieAdventureGameMode::SpeakerPortrait(const FString& Speaker) const
+{
+	const TSharedPtr<FJsonObject>* P = nullptr;
+	FString Art;
+	if (Story.IsValid() && Story->TryGetObjectField(TEXT("portraits"), P)) (*P)->TryGetStringField(Speaker, Art);
+	return Art;
+}
+
+// ======================================================================= the screen: verbs, inventory, dialogue
+
+FText AStronkieAdventureGameMode::SentenceText() const
+{
+	if (Wait != EWait::None) return FText::GetEmpty();
+	FString S;
+	if (!SelectedItem.IsEmpty()) S = FString::Printf(TEXT("Use %s with %s"), *ItemName(SelectedItem), *HoverText);
+	else if (Verb == EVerb::Talk) S = TEXT("Talk to ") + HoverText;
+	else if (Verb == EVerb::Look) S = TEXT("Look at ") + HoverText;
+	else if (Verb == EVerb::Use) S = TEXT("Use ") + HoverText;
+	else S = HoverText.IsEmpty() ? FString(TEXT("Walk to")) : HoverText;
+	return FText::FromString(S);
+}
+
+void AStronkieAdventureGameMode::RebuildInventory()
+{
+	if (!InvBox.IsValid()) return;
+	InvBox->ClearChildren();
+	UStronkieSubsystem* K = Kit();
+	if (!K) return;
+	TWeakObjectPtr<AStronkieAdventureGameMode> Self(this);
+	for (const FString& Item : K->GetSave()->Data.Inventory)
+	{
+		FString Icon;
+		if (const TSharedPtr<FJsonObject>* D = ItemDefs.Find(Item)) Icon = JField(*D, TEXT("icon"));
+		const FSlateBrush* B = Brush(Icon);
+		InvBox->AddSlot().AutoWidth().Padding(4, 0)
+		[
+			SNew(SBorder)
+			.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+			.BorderBackgroundColor_Lambda([Self, Item]() { return FSlateColor(Self.IsValid() && Self->SelectedItem == Item ? StronkieStyle::Gold() : FLinearColor(0.15f, 0.12f, 0.25f, 0.9f)); })
+			.Padding(3)
+			.ToolTipText(FText::FromString(ItemName(Item)))
+			.OnMouseButtonDown_Lambda([Self, Item](const FGeometry&, const FPointerEvent& E)
+			{
+				if (Self.IsValid()) Self->ClickItem(Item, E.GetEffectingButton() == EKeys::RightMouseButton);
+				return FReply::Handled();
+			})
+			[
+				SNew(SBox).WidthOverride(84).HeightOverride(84)
+				[
+					SNew(SOverlay)
+					+ SOverlay::Slot()[SNew(SImage).Image(B)]
+					+ SOverlay::Slot().VAlign(VAlign_Bottom).HAlign(HAlign_Center)
+					[
+						SNew(STextBlock).Text(FText::FromString(ItemName(Item))).Font(StronkieStyle::Font(9)).ShadowOffset(FVector2D(1, 1))
+					]
+				]
+			]
+		];
+	}
+}
+
+void AStronkieAdventureGameMode::RebuildChoices()
+{
+	if (!ChoiceBox.IsValid()) return;
+	ChoiceBox->ClearChildren();
+	TWeakObjectPtr<AStronkieAdventureGameMode> Self(this);
+	for (int32 i = 0; i < Choices.Num(); ++i)
+	{
+		ChoiceBox->AddSlot().AutoHeight().Padding(0, 3)
+		[
+			SNew(SBorder)
+			.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+			.BorderBackgroundColor_Lambda([Self, i]() { return FSlateColor(FLinearColor(1.f, 0.8f, 0.2f, Self.IsValid() && Self->ChoiceSel == i ? 0.22f : 0.f)); })
+			.Padding(FMargin(10, 4))
+			.OnMouseMove_Lambda([Self, i](const FGeometry&, const FPointerEvent&) { if (Self.IsValid()) Self->ChoiceSel = i; return FReply::Unhandled(); })
+			.OnMouseButtonDown_Lambda([Self, i](const FGeometry&, const FPointerEvent&) { if (Self.IsValid()) Self->PickChoice(i); return FReply::Handled(); })
+			[
+				SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("%d.  %s"), i + 1, *Choices[i].Text)))
+				.Font(StronkieStyle::Font(19, false)).ColorAndOpacity(StronkieStyle::Gold()).AutoWrapText(true)
+			]
+		];
+	}
+}
+
+void AStronkieAdventureGameMode::BuildHud()
+{
+	UStronkieSubsystem* K = Kit();
+	if (!K) return;
+	TWeakObjectPtr<AStronkieAdventureGameMode> Self(this);
+	const FSlateBrush* White = FCoreStyle::Get().GetBrush("WhiteBrush");
+
+	auto VerbButton = [Self, White](const TCHAR* Label, EVerb V) -> TSharedRef<SWidget>
+	{
+		return SNew(SBorder).BorderImage(White)
+			.BorderBackgroundColor_Lambda([Self, V]() { return FSlateColor(Self.IsValid() && Self->Verb == V && Self->SelectedItem.IsEmpty() ? FLinearColor(0.55f, 0.35f, 0.08f, 0.95f) : FLinearColor(0.12f, 0.1f, 0.22f, 0.95f)); })
+			.Padding(FMargin(14, 6)).HAlign(HAlign_Center)
+			.OnMouseButtonDown_Lambda([Self, V](const FGeometry&, const FPointerEvent&)
+			{
+				if (Self.IsValid() && !Self->IsBusy()) { Self->Verb = V; Self->SelectedItem.Reset(); if (UStronkieSubsystem* KK = Self->Kit()) KK->GetAudio()->PlaySfx(TEXT("menu_move"), 0.5f); }
+				return FReply::Handled();
+			})
+			[SNew(STextBlock).Text(FText::FromString(Label)).Font(StronkieStyle::Font(16)).ColorAndOpacity(FLinearColor(0.95f, 0.93f, 1.f))];
+	};
+
+	TSharedRef<SWidget> Hud = SNew(SOverlay)
+		// --- where you are
+		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top).Padding(0, 24, 0, 0)
+		[
+			SNew(STextBlock).Font(StronkieStyle::Font(30)).ShadowOffset(FVector2D(2, 2)).ShadowColorAndOpacity(FLinearColor(0, 0, 0, 0.9f))
+			.Text_Lambda([Self]() { return FText::FromString(Self.IsValid() ? Self->AreaName : FString()); })
+			.ColorAndOpacity_Lambda([Self]() { return FSlateColor(FLinearColor(1.f, 0.85f, 0.4f, Self.IsValid() ? FMath::Clamp(Self->AreaShow, 0.f, 1.f) : 0.f)); })
+			.Visibility(EVisibility::HitTestInvisible)
+		]
+		// --- dialogue: portrait, name, text, choices
+		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0, 0, 0, 158)
+		[
+			SNew(SBox).WidthOverride(1100)
+			.Visibility_Lambda([Self]() { return Self.IsValid() && (Self->Wait == EWait::Say || Self->Wait == EWait::Choice) ? EVisibility::Visible : EVisibility::Collapsed; })
+			[
+				SNew(SBorder).BorderImage(White).BorderBackgroundColor(FLinearColor(0.03f, 0.02f, 0.08f, 0.88f)).Padding(14)
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top).Padding(0, 0, 16, 0)
+					[
+						SNew(SBox).WidthOverride(150).HeightOverride(160)
+						.Visibility_Lambda([Self]() { return Self.IsValid() && Self->Wait == EWait::Say && !Self->SayPortrait.IsEmpty() ? EVisibility::Visible : EVisibility::Collapsed; })
+						[
+							SNew(SScaleBox).Stretch(EStretch::ScaleToFill)
+							[
+								SNew(SImage)
+								.Image_Lambda([Self]() { return Self.IsValid() ? Self->Brush(Self->SayPortrait) : nullptr; })
+								.RenderTransform_Lambda([Self]()
+								{
+									// a little bob while the line is being "spoken"
+									const bool bTalk = Self.IsValid() && Self->SayChars < Self->SayText.Len();
+									return FSlateRenderTransform(FVector2D(0.f, bTalk ? 3.f * FMath::Sin(Self->SayAge * 18.f) : 0.f));
+								})
+							]
+						]
+					]
+					+ SHorizontalBox::Slot().FillWidth(1.f)
+					[
+						SNew(SVerticalBox)
+						+ SVerticalBox::Slot().AutoHeight()
+						[
+							SNew(STextBlock).Font(StronkieStyle::Font(20)).ColorAndOpacity(StronkieStyle::Cyan())
+							.Text_Lambda([Self]() { return FText::FromString(Self.IsValid() && Self->Wait == EWait::Say ? Self->SayName : FString()); })
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 6, 0, 0)
+						[
+							SNew(STextBlock).Font(StronkieStyle::Font(21, false)).ColorAndOpacity(FLinearColor::White).AutoWrapText(true)
+							.Text_Lambda([Self]() { return FText::FromString(Self.IsValid() && Self->Wait == EWait::Say ? Self->SayText.Left(FMath::FloorToInt(Self->SayChars)) : FString()); })
+						]
+						+ SVerticalBox::Slot().AutoHeight()[SAssignNew(ChoiceBox, SVerticalBox)]
+						+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right)
+						[
+							SNew(STextBlock).Font(StronkieStyle::Font(12, false)).ColorAndOpacity(FLinearColor(0.6f, 0.6f, 0.75f))
+							.Text(LOCTEXT("AdvClick", "click / ENTER / fire to go on"))
+							.Visibility_Lambda([Self]() { return Self.IsValid() && Self->Wait == EWait::Say ? EVisibility::Visible : EVisibility::Collapsed; })
+						]
+					]
+				]
+			]
+		]
+		// --- the bar: sentence, verbs, inventory (clicks on it never go to the world)
+		+ SOverlay::Slot().HAlign(HAlign_Fill).VAlign(VAlign_Bottom)
+		[
+			SNew(SBorder).BorderImage(White).BorderBackgroundColor(FLinearColor(0.02f, 0.015f, 0.06f, 0.82f)).Padding(FMargin(16, 6, 16, 10))
+			.OnMouseButtonDown_Lambda([](const FGeometry&, const FPointerEvent&) { return FReply::Handled(); })
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 0, 0, 6)
+				[
+					SNew(STextBlock).Font(StronkieStyle::Font(18)).ColorAndOpacity(StronkieStyle::Gold())
+					.Text_Lambda([Self]() { return Self.IsValid() ? Self->SentenceText() : FText::GetEmpty(); })
+				]
+				+ SVerticalBox::Slot().AutoHeight()
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+					[
+						SNew(SVerticalBox)
+						+ SVerticalBox::Slot().AutoHeight().Padding(2)
+						[
+							SNew(SHorizontalBox)
+							+ SHorizontalBox::Slot().FillWidth(1.f).Padding(2)[VerbButton(TEXT("Walk to"), EVerb::Walk)]
+							+ SHorizontalBox::Slot().FillWidth(1.f).Padding(2)[VerbButton(TEXT("Talk to"), EVerb::Talk)]
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(2)
+						[
+							SNew(SHorizontalBox)
+							+ SHorizontalBox::Slot().FillWidth(1.f).Padding(2)[VerbButton(TEXT("Look at"), EVerb::Look)]
+							+ SHorizontalBox::Slot().FillWidth(1.f).Padding(2)[VerbButton(TEXT("Use"), EVerb::Use)]
+						]
+					]
+					+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center).Padding(20, 0, 0, 0)
+					[
+						SAssignNew(InvBox, SHorizontalBox)
+					]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+					[
+						SNew(STextBlock).Font(StronkieStyle::Font(12, false)).ColorAndOpacity(FLinearColor(0.6f, 0.6f, 0.75f))
+						.Text(LOCTEXT("AdvHelp", "LEFT CLICK: walk / do\nRIGHT CLICK: look at\nQ / E: turn camera\nESC: menu"))
+					]
+				]
+			]
+		]
+		// --- full screen cards (fake death, end of chapter)
+		+ SOverlay::Slot()
+		[
+			SNew(SBorder).BorderImage(White).BorderBackgroundColor(FLinearColor(0, 0, 0, 0.94f))
+			.Visibility_Lambda([Self]() { return Self.IsValid() && Self->Wait == EWait::Card ? EVisibility::Visible : EVisibility::Collapsed; })
+			.HAlign(HAlign_Center).VAlign(VAlign_Center)
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+				[
+					SNew(SBox).MaxDesiredHeight(480).MaxDesiredWidth(900)
+					[
+						SNew(SImage).Image_Lambda([Self]() { return Self.IsValid() ? Self->Brush(Self->CardArt) : nullptr; })
+						.Visibility_Lambda([Self]() { return Self.IsValid() && !Self->CardArt.IsEmpty() ? EVisibility::Visible : EVisibility::Collapsed; })
+					]
+				]
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(40, 24)
+				[
+					SNew(STextBlock).Font(StronkieStyle::Font(30)).ColorAndOpacity(StronkieStyle::Gold()).Justification(ETextJustify::Center).AutoWrapText(true)
+					.Text_Lambda([Self]() { return FText::FromString(Self.IsValid() ? Self->CardText : FString()); })
+				]
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+				[
+					SNew(STextBlock).Font(StronkieStyle::Font(14, false)).ColorAndOpacity(FLinearColor(0.7f, 0.7f, 0.8f))
+					.Text(LOCTEXT("AdvCard", "click / ENTER / fire"))
+				]
+			]
+		];
+	K->GetUI()->SetHud(Hud);
+	RebuildInventory();
+}
+
+// ======================================================================= DEV menu cheats
+
+void AStronkieAdventureGameMode::ListTributes()
+{
+	UStronkieSubsystem* K = Kit();
+	if (!K) return;
+	TArray<TArray<FString>> Rows;
+	TArray<FString> Ids;
+	TributeIds.GetKeys(Ids);
+	Ids.Sort();
+	for (const FString& Id : Ids)
+	{
+		const bool bFound = K->GetSave()->GetProgress(TEXT("tribute.") + Id) > 0;
+		Rows.Add({ FString(bFound ? TEXT("[*]") : TEXT("[ ]")), TributeIds[Id], Id });
+	}
+	K->GetDevMenu()->Close();
+	TWeakObjectPtr<UStronkieSubsystem> WK(K);
+	TSharedRef<SStronkieTable> T = SNew(SStronkieTable)
+		.Title(FText::FromString(FString::Printf(TEXT("TRIBUTES  %d / %d"), TributesFound(), TributesTotal())))
+		.Rows(Rows)
+		.Kit(WK)
+		.OnClose([WK]() { if (WK.IsValid()) WK->GetUI()->ClearScreen(); });
+	K->GetUI()->SetScreen(T, T, true);
+}
+
+void AStronkieAdventureGameMode::AddCheats()
+{
+	UStronkieSubsystem* K = Kit();
+	if (!K) return;
+	TWeakObjectPtr<AStronkieAdventureGameMode> Self(this);
+	UStronkieDevMenu* D = K->GetDevMenu();
+	D->AddCheat(TEXT("List all tributes found"), [Self]() { if (Self.IsValid()) Self->ListTributes(); },
+		[Self]() { return Self.IsValid() ? FString::Printf(TEXT("%d / %d"), Self->TributesFound(), Self->TributesTotal()) : FString(); });
+	D->AddCheat(TEXT("Give all items of this chapter"), [Self]()
+	{
+		if (!Self.IsValid()) return;
+		TArray<FString> Ids; Self->ItemDefs.GetKeys(Ids);
+		for (const FString& I : Ids) Self->GiveItem(I);
+	});
+	D->AddCheat(TEXT("Night / day"), [Self]() { if (Self.IsValid()) Self->SetFlag(TEXT("night"), !Self->HasFlag(TEXT("night"))); });
+	D->AddCheat(TEXT("Clear the dialogue / actions (unstick)"), [Self]()
+	{
+		if (!Self.IsValid()) return;
+		Self->Queue.Reset(); Self->Wait = EWait::None; Self->Choices.Reset(); Self->RebuildChoices();
+	});
+	// story cheats from the file: "cheats": [{"name": "...", "do": [...]}]
+	const TArray<TSharedPtr<FJsonValue>>* Cheats = nullptr;
+	if (Story.IsValid() && Story->TryGetArrayField(TEXT("cheats"), Cheats))
+		for (const auto& CV : *Cheats)
+		{
+			const TSharedPtr<FJsonObject> C = CV->AsObject();
+			const TArray<TSharedPtr<FJsonValue>>* Do = nullptr;
+			if (!C.IsValid() || !C->TryGetArrayField(TEXT("do"), Do)) continue;
+			const TArray<TSharedPtr<FJsonValue>> Actions = *Do;
+			D->AddCheat(JField(C, TEXT("name")), [Self, Actions]() { if (Self.IsValid()) Self->RunActions(Actions); });
+		}
+	// travel to every place
+	const TArray<TSharedPtr<FJsonValue>>* Areas = nullptr;
+	if (Story.IsValid() && Story->TryGetArrayField(TEXT("areas"), Areas))
+		for (const auto& AV : *Areas)
+		{
+			const TSharedPtr<FJsonObject> A = AV->AsObject();
+			const FString Spot = JField(A, TEXT("spot"));
+			D->AddCheat(TEXT("Go to: ") + JField(A, TEXT("name")), [Self, Spot]() { if (Self.IsValid()) Self->Travel(Spot, true); });
+		}
+}
+
+#undef LOCTEXT_NAMESPACE

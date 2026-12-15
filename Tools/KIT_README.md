@@ -1,4 +1,4 @@
-# Stronkie Soft Unreal Kit (v1.3)
+# Stronkie Soft Unreal Kit (v1.4)
 
 The Unreal version of Mark's Godot PC Kit: everything a Stronkie Soft Unreal game needs, so it is
 never rebuilt. Unreal Engine **5.6** (5.5 works too), C++ with Blueprint access.
@@ -39,3 +39,31 @@ Code: `Plugins/StronkieKit` (the plugin), tools: `Tools/`. A new game: `bash Too
 
 ## Credits
 pocketmod by rombankzero (MIT). Intro movie: Stronkie Soft.
+
+## Adventure games (kit 1.4)
+Game mode `AStronkieAdventureGameMode` (set `WorldClass` + `StoryFile`), and `bStoryGame=True`, `bHiScores=False`.
+The world builder makes the places and names spots (`AddSpot`) and groups (`BeginGroup`/`EndGroup`).
+The story file (`Content/StronkieData/Story/<file>.json`, made by a script like `Tools/story/make_chapter1.py`) has:
+- `items` {id: name, icon, look, combine}; `hotspots` [id, name, spot|at, stand, if, look, talk, use, items, tribute];
+  `characters` {id: name, type human|plush, mesh, colors, plush{...}, places[{if, spot}], look, talk, items};
+  `dialogues` {dlg: {node: goto, do, choices[text, if, once, quiet, line, do, next], next}}; `groups`, `areas`,
+  `start`, `portraits`, `dance`, `cheats`.
+- Rules: a string (the Pilot says it), a list of actions, or a list of {if, say, do}. Conditions: `flag`, `!flag`,
+  `has:item`, `tribute:id`.
+- Actions: say, give, take, set, unset, medal, tribute, music, sfx, night, day, glow, wait, dialogue, travel, walk,
+  card, end, dance.
+- Tributes = optional easter eggs. Never put one in the way of the main story.
+
+## Adventure games (kit 1.4)
+Game mode `AStronkieAdventureGameMode` (set `WorldClass` + `StoryFile`), and `bStoryGame=True`, `bHiScores=False`.
+The world builder makes the places and names spots (`AddSpot`) and groups (`BeginGroup`/`EndGroup`).
+The story file (`Content/StronkieData/Story/<file>.json`, made by a script like `Tools/story/make_chapter1.py`) has:
+- `items` {id: name, icon, look, combine}; `hotspots` [id, name, spot|at, stand, if, look, talk, use, items, tribute];
+  `characters` {id: name, type human|plush, mesh, colors, plush{...}, places[{if, spot}], look, talk, items};
+  `dialogues` {dlg: {node: goto, do, choices[text, if, once, quiet, line, do, next], next}}; `groups`, `areas`,
+  `start`, `portraits`, `dance`, `cheats`.
+- Rules: a string (the Pilot says it), a list of actions, or a list of {if, say, do}. Conditions: `flag`, `!flag`,
+  `has:item`, `tribute:id`.
+- Actions: say, give, take, set, unset, medal, tribute, music, sfx, night, day, glow, wait, dialogue, travel, walk,
+  card, end, dance.
+- Tributes = optional easter eggs. Never put one in the way of the main story.

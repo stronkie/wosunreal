@@ -13,6 +13,16 @@
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 #include "UObject/ConstructorHelpers.h"
+#include "Components/PointLightComponent.h"
+#include "Components/WidgetComponent.h"
+#include "Engine/Texture2D.h"
+#include "ImageUtils.h"
+#include "Misc/Paths.h"
+#include "Widgets/Images/SImage.h"
+#include "Widgets/Layout/SBorder.h"
+#include "Widgets/Text/STextBlock.h"
+#include "Styling/CoreStyle.h"
+#include "Styling/SlateBrush.h"
 
 // ======================================================================= sky
 
@@ -52,6 +62,27 @@ void AStronkieSky::SetSun(float Pitch, float Yaw, float Intensity)
 {
 	Sun->SetWorldRotation(FRotator(Pitch, Yaw, 0.f));
 	Sun->SetIntensity(Intensity);
+	CaptureFrames = 2;
+}
+
+void AStronkieSky::SetNight(bool bNight)
+{
+	if (bNight)
+	{
+		Sun->SetWorldRotation(FRotator(-12.f, 200.f, 0.f));
+		Sun->SetIntensity(0.8f);
+		Sun->SetLightColor(FLinearColor(0.55f, 0.65f, 1.f));
+		SkyLight->SetIntensity(0.35f);
+		Fog->SetFogDensity(0.012f);
+	}
+	else
+	{
+		Sun->SetWorldRotation(FRotator(-42.f, 35.f, 0.f));
+		Sun->SetIntensity(8.f);
+		Sun->SetLightColor(FLinearColor(1.f, 0.95f, 0.86f));
+		SkyLight->SetIntensity(1.2f);
+		Fog->SetFogDensity(0.006f);
+	}
 	CaptureFrames = 2;
 }
 
@@ -101,8 +132,114 @@ void AStronkieWorldBuilder::OnConstruction(const FTransform& Transform)
 #endif
 }
 
+void AStronkieWorldBuilder::RegisterInGroup(USceneComponent* Comp)
+{
+	if (CurrentGroup.IsNone() || !Comp) return;
+	GroupComps.Add(Comp);
+	GroupOfComp.Add(CurrentGroup);
+}
+
+void AStronkieWorldBuilder::SetGroupVisible(FName Group, bool bVisible)
+{
+	for (int32 i = 0; i < GroupComps.Num(); ++i)
+	{
+		if (GroupOfComp.IsValidIndex(i) && GroupOfComp[i] == Group && GroupComps[i])
+		{
+			GroupComps[i]->SetVisibility(bVisible, true);
+			// solid parts (walls, the closed gate ...) stop being solid when hidden
+			UPrimitiveComponent* P = Cast<UPrimitiveComponent>(GroupComps[i]);
+			if (P && P->GetCollisionProfileName() == TEXT("BlockAll"))
+				P->SetCollisionEnabled(bVisible ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
+		}
+	}
+}
+
+TArray<FName> AStronkieWorldBuilder::GetGroups() const
+{
+	TArray<FName> Out;
+	for (const FName& G : GroupOfComp) Out.AddUnique(G);
+	return Out;
+}
+
+bool AStronkieWorldBuilder::FindSpot(FName Name, FTransform& Out) const
+{
+	if (const FTransform* T = Spots.Find(Name)) { Out = *T; return true; }
+	return false;
+}
+
+UPointLightComponent* AStronkieWorldBuilder::AddPointLight(const FVector& Loc, const FLinearColor& Color, float Intensity, float Radius)
+{
+	UPointLightComponent* L = NewObject<UPointLightComponent>(this, NAME_None, RF_Transient | RF_TextExportTransient);
+	L->SetupAttachment(RootComponent);
+	L->SetMobility(EComponentMobility::Movable);
+	L->SetWorldLocation(Loc);
+	L->SetIntensityUnits(ELightUnits::Candelas);
+	L->SetIntensity(Intensity);
+	L->SetLightColor(Color);
+	L->SetAttenuationRadius(Radius);
+	L->SetCastShadows(false);
+	L->RegisterComponent();
+	L->SetWorldLocation(Loc);
+	RegisterInGroup(L);
+	Lights.Add(L);
+	return L;
+}
+
+void AStronkieWorldBuilder::AddPicture(const FVector& Loc, const FRotator& Rot, const FVector2D& Size, const FString& File)
+{
+	UTexture2D* Tex = FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir() / TEXT("StronkieData/Art") / File);
+	if (!Tex) { UE_LOG(LogTemp, Warning, TEXT("Picture not found: %s"), *File); return; }
+	KeepAlive.Add(Tex);
+	TSharedPtr<FSlateBrush> Brush = MakeShared<FSlateBrush>();
+	Brush->SetResourceObject(Tex);
+	Brush->ImageSize = FVector2D(Tex->GetSizeX(), Tex->GetSizeY());
+	Brushes.Add(Brush);
+	UWidgetComponent* W = NewObject<UWidgetComponent>(this, NAME_None, RF_Transient | RF_TextExportTransient);
+	W->SetupAttachment(RootComponent);
+	W->SetWidgetSpace(EWidgetSpace::World);
+	W->SetDrawSize(Size * 2.f);
+	W->SetWorldScale3D(FVector(0.5f));
+	W->SetTwoSided(false);
+	W->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	W->RegisterComponent();
+	W->SetWorldLocationAndRotation(Loc, Rot);
+	W->SetSlateWidget(SNew(SImage).Image(Brush.Get()));
+	RegisterInGroup(W);
+	Widgets.Add(W);
+}
+
+void AStronkieWorldBuilder::AddSign(const FVector& Loc, const FRotator& Rot, const FVector2D& Size, const FString& Text, const FLinearColor& TextColor, const FLinearColor& Back)
+{
+	TSharedPtr<FSlateBrush> Brush = MakeShared<FSlateBrush>();
+	Brushes.Add(Brush);
+	UWidgetComponent* W = NewObject<UWidgetComponent>(this, NAME_None, RF_Transient | RF_TextExportTransient);
+	W->SetupAttachment(RootComponent);
+	W->SetWidgetSpace(EWidgetSpace::World);
+	W->SetDrawSize(Size * 2.f);
+	W->SetWorldScale3D(FVector(0.5f));
+	W->SetTwoSided(false);
+	W->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	W->RegisterComponent();
+	W->SetWorldLocationAndRotation(Loc, Rot);
+	W->SetSlateWidget(
+		SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(Back)
+		.HAlign(HAlign_Center).VAlign(VAlign_Center)
+		[
+			SNew(STextBlock).Text(FText::FromString(Text)).ColorAndOpacity(TextColor)
+			.Font(FCoreStyle::GetDefaultFontStyle("Bold", FMath::Clamp((int32)(Size.Y * 0.9f), 12, 120)))
+			.Justification(ETextJustify::Center).AutoWrapText(true)
+		]);
+	RegisterInGroup(W);
+	Widgets.Add(W);
+}
+
 void AStronkieWorldBuilder::ClearBuilt()
 {
+	for (UPointLightComponent* L : Lights) if (L) L->DestroyComponent();
+	Lights.Reset();
+	for (UWidgetComponent* W : Widgets) if (W) W->DestroyComponent();
+	Widgets.Reset();
+	GroupComps.Reset(); GroupOfComp.Reset(); KeepAlive.Reset(); Brushes.Reset(); Spots.Reset();
 	for (auto& Pair : Batches)
 		if (Pair.Value) Pair.Value->DestroyComponent();
 	Batches.Reset();
@@ -123,7 +260,7 @@ void AStronkieWorldBuilder::EnsureBuilt()
 UInstancedStaticMeshComponent* AStronkieWorldBuilder::GetBatch(EStronkieShape Shape, const FLinearColor& Color, bool bCollision)
 {
 	const FColor C = Color.ToFColor(false);
-	const FString Key = FString::Printf(TEXT("%d_%02x%02x%02x_%d"), (int32)Shape, C.R, C.G, C.B, bCollision ? 1 : 0);
+	const FString Key = FString::Printf(TEXT("%d_%02x%02x%02x_%d_%s"), (int32)Shape, C.R, C.G, C.B, bCollision ? 1 : 0, *CurrentGroup.ToString());
 	if (TObjectPtr<UInstancedStaticMeshComponent>* Found = Batches.Find(Key)) return *Found;
 
 	UInstancedStaticMeshComponent* ISM = NewObject<UInstancedStaticMeshComponent>(this, NAME_None, RF_Transient | RF_TextExportTransient);
@@ -139,6 +276,7 @@ UInstancedStaticMeshComponent* AStronkieWorldBuilder::GetBatch(EStronkieShape Sh
 	ISM->SetCanEverAffectNavigation(false);
 	ISM->RegisterComponent();
 	Batches.Add(Key, ISM);
+	RegisterInGroup(ISM);
 	return ISM;
 }
 
@@ -160,6 +298,7 @@ void AStronkieWorldBuilder::AddInvisibleWall(FVector Location, FVector Size, FRo
 		InvisibleWalls->SetVisibility(false);   // invisible in game and editor, still solid
 		InvisibleWalls->SetCastShadow(false);
 		InvisibleWalls->RegisterComponent();
+		RegisterInGroup(InvisibleWalls);
 	}
 	InvisibleWalls->AddInstance(FTransform(Rotation, Location, Size / 100.f), true);
 }

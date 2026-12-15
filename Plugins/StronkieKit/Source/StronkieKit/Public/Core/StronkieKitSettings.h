@@ -56,6 +56,10 @@ public:
 	UPROPERTY(config, EditAnywhere, BlueprintReadOnly, Category = "Player") TArray<FLinearColor> PlayerColors;
 
 	UPROPERTY(config, EditAnywhere, BlueprintReadOnly, Category = "Records") TArray<FStronkieMedalDef> Medals;
+	/** Story game (adventure): title shows NEW GAME + CONTINUE instead of START GAME. */
+	UPROPERTY(config, EditAnywhere, BlueprintReadOnly, Category = "Flow") bool bStoryGame = false;
+	/** Show HI-SCORES on the title screen (off for adventures). */
+	UPROPERTY(config, EditAnywhere, BlueprintReadOnly, Category = "Records") bool bHiScores = true;
 	/** Name of the main hi-score table. */
 	UPROPERTY(config, EditAnywhere, BlueprintReadOnly, Category = "Records") FString MainScoreTable = TEXT("main");
 

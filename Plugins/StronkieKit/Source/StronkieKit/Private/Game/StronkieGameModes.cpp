@@ -88,6 +88,8 @@ AStronkieWorldBuilder* AStronkieGameModeBase::FindOrSpawnWorld(TSubclassOf<AStro
 {
 	TActorIterator<AStronkieWorldBuilder> It(GetWorld());
 	AStronkieWorldBuilder* B = It ? *It : nullptr;
+	// the map holds another world than this game mode wants (e.g. the kit village): swap it
+	if (B && Class && !B->IsA(Class)) { B->Destroy(); B = nullptr; }
 	if (!B && Class) B = GetWorld()->SpawnActor<AStronkieWorldBuilder>(Class);
 	if (B) B->EnsureBuilt();
 	return B;
@@ -213,18 +215,29 @@ void AStronkieTitleGameMode::ShowMainMenu()
 	auto Back = [Self]() { if (Self.IsValid()) Self->ShowMainMenu(); };
 
 	TArray<FStronkieMenuItem> Items;
-	Items.Add(FStronkieMenuItem(LOCTEXT("Start", "START GAME"), [WK]() { if (WK.IsValid()) WK->StartGame(); }));
-	Items.Add(FStronkieMenuItem(LOCTEXT("Hi", "HI-SCORES"), [WK, Self, Back]()
+	const UStronkieKitSettings* KS = GetDefault<UStronkieKitSettings>();
+	if (KS->bStoryGame)
 	{
-		if (Self.IsValid()) Self->MainSelected = 1;
-		if (WK.IsValid()) WK->ShowHiScores(GetDefault<UStronkieKitSettings>()->MainScoreTable, 0, Back);
-	}));
+		if (K->GetSave()->GetProgress(TEXT("story.started")) > 0)
+			Items.Add(FStronkieMenuItem(LOCTEXT("Continue", "CONTINUE"), [WK]() { if (WK.IsValid()) { WK->bNewGame = false; WK->StartGame(); } }));
+		Items.Add(FStronkieMenuItem(LOCTEXT("New", "NEW GAME"), [WK]() { if (WK.IsValid()) { WK->bNewGame = true; WK->StartGame(); } }));
+	}
+	else
+	{
+		Items.Add(FStronkieMenuItem(LOCTEXT("Start", "START GAME"), [WK]() { if (WK.IsValid()) WK->StartGame(); }));
+	}
+	if (KS->bHiScores)
+	{
+		Items.Add(FStronkieMenuItem(LOCTEXT("Hi", "HI-SCORES"), [WK, Self, Back]()
+		{
+			if (WK.IsValid()) WK->ShowHiScores(GetDefault<UStronkieKitSettings>()->MainScoreTable, 0, Back);
+		}));
+	}
 	Items.Add(FStronkieMenuItem(LOCTEXT("Medals", "MEDALS"), [WK, Self, Back]()
 	{
-		if (Self.IsValid()) Self->MainSelected = 2;
 		if (WK.IsValid()) WK->ShowMedals(Back);
 	}));
-	Items.Add(FStronkieMenuItem(LOCTEXT("Options", "OPTIONS"), [Self]() { if (Self.IsValid()) { Self->MainSelected = 3; Self->ShowOptions(); } }));
+	Items.Add(FStronkieMenuItem(LOCTEXT("Options", "OPTIONS"), [Self]() { if (Self.IsValid()) Self->ShowOptions(); }));
 	Items.Add(FStronkieMenuItem(LOCTEXT("Itch", "STRONKIE SOFT ON ITCH.IO"), [WK]() { if (WK.IsValid()) WK->OpenItch(); }));
 	Items.Add(FStronkieMenuItem(LOCTEXT("Discord", "DISCORD"), [WK]() { if (WK.IsValid()) WK->OpenDiscord(); }));
 	Items.Add(FStronkieMenuItem(LOCTEXT("Quit", "QUIT"), [Self]()

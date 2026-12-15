@@ -56,6 +56,40 @@ v.add(P(8, melody=v2, lead='horn', chords=cv2, voice='harm', vinst='strings', dr
         level=0.85))
 songs['village'] = v; kinds['village'] = 'game'
 
+# ------------------------------------------------ garden: moonlit, a little mysterious (E minor)
+g1 = M('E4:8 G4:8 B4:16 A4:8 G4:8 F#4:16 E4:8 F#4:8 G4:8 B4:8 A4:32')
+g2 = M('B4:8 D5:8 E5:16 D5:8 B4:8 A4:16 G4:8 A4:8 B4:8 G4:8 E4:32')
+cg1 = ['Em', 'C', 'D', 'Bm', 'Em', 'G', 'Am', 'B']
+cg2 = ['G', 'D', 'C', 'Em', 'C', 'G', 'Am', 'Em']
+g = Song('Garden', BANK, bpm=92, filter=True)
+g.add(P(4, chords=['Em', 'C', 'Am', 'B'], voice='harpbells', vinst='harp', drums='roll', bass='root',
+        level=0.25, grow=0.6))
+g.add(P(8, melody=g1, lead='flute', chords=cg1, voice='echo', vinst='harp', drums='march', bass='root', level=0.5),
+      loop_here=True)
+g.add(P(8, melody=g2, lead='flute', chords=cg2, voice='harm', vinst='pad', drums='march', bass='walk', level=0.6))
+g.add(P(8, melody=g1, lead='glock', chords=cg1, voice='harm', vinst='choir', drums='rock', bass='walk', level=0.95))
+g.add(P(8, melody=g2, lead='strings', chords=cg2, voice='harm', vinst='pad', drums='march', bass='root', level=0.65))
+songs['garden'] = g; kinds['garden'] = 'game'
+
+# ------------------------------------------------ moondance: "Two moons rising, one heart beating,
+# dance until the stars go home..."  (D major waltz)
+d1 = M('A4:4 F#4:4 A4:4 D5:8 C#5:4 B4:4 A4:4 F#4:4 A4:12 '
+       'G4:4 E4:4 G4:4 B4:8 A4:4 G4:4 F#4:4 E4:4 D4:12')
+d2 = M('D5:4 E5:4 F#5:4 G5:8 F#5:4 E5:4 D5:4 B4:4 A4:12 '
+       'B4:4 C#5:4 D5:4 E5:8 D5:4 C#5:4 B4:4 C#5:4 D5:12')
+cd1 = ['D', 'Bm', 'G', 'D', 'Em', 'A', 'A', 'D']
+cd2 = ['G', 'A', 'D', 'Bm', 'G', 'A', 'A', 'D']
+d = Song('Moon Dance', BANK, bpm=126, bar=12, filter=False)
+d.add(P(4, chords=['D', 'G', 'A', 'D'], voice='harpbells', vinst='harp', drums='tick3', bass='root',
+        level=0.45, grow=0.8))
+d.add(P(8, melody=d1, lead='flute', chords=cd1, voice='harm', vinst='strings', drums='bwaltz', bass='root', level=0.65),
+      loop_here=True)
+d.add(P(8, melody=d2, lead='choir', chords=cd2, voice='harm', vinst='strings', drums='waltz', bass='walk', level=0.8))
+d.add(P(8, melody=d1, lead='horn', chords=cd1, voice='harm', vinst='choir', drums='waltz2', bass='walk', level=0.9))
+d.add(P(8, melody=d2, lead='brass', chords=cd2, voice='harm', vinst='strings', drums='waltz', bass='walk',
+        tr=2, level=1.0))
+songs['moondance'] = d; kinds['moondance'] = 'game'
+
 report = []
 for k, s0 in songs.items():
     s = s0.build()

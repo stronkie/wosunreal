@@ -5,8 +5,8 @@ Created By Mark Stronks, Stronkie Soft (c) 2026 - Unreal Engine 5.9 (5.5 and new
 This repo is two things:
 1. **The Stronkie Soft Unreal Kit** - the reusable base for every Unreal game (`Plugins/StronkieKit` + `Tools/`).
    What is in it: see `Tools/KIT_README.md`.
-2. **World of Stronkie 2** - the game, built on the kit. Version 0.1 = the kit test: intro movie,
-   loading screen, title screen, and a 3D village to walk around in (collect the coins).
+2. **World of Stronkie 2** - the game, built on the kit. Version 0.4 = **Chapter One: The Festival of Two Moons**,
+   a 3D point-and-click adventure (story from the PC remake), with optional TRIBUTES (easter eggs) in every place.
 
 ## Test it (step by step)
 
@@ -21,7 +21,16 @@ This repo is two things:
 4. In Unreal press the green **Play** button (or the arrow next to it > **Standalone Game** for a real game window).
    - Shaders compile the first time - wait until the counter bottom right is gone.
 5. What you should see: Stronkie Soft intro (any key skips) -> loading screen -> title screen with the village
-   flying by and the title music -> START GAME -> walk around the village, collect the 15 coins.
+   flying by and the title music -> NEW GAME -> Chapter One starts in the Landing Meadow next to the STARRAVEN.
+
+## How to play (Chapter One)
+- **Left click** on the ground: walk there. **Left click** on a person: talk. On a thing: use it / look at it.
+- **Right click**: look at it. Verbs bottom left (Walk to / Talk to / Look at / Use), inventory bottom right:
+  click an item, then click a thing or person to use it there, or click another item to combine them.
+- Dialogue: click a choice (or 1-4 / arrows + Enter). Click / Space skips a line.
+- Q / E turn the camera. You cannot die and you cannot get stuck. Stuck anyway? Ask the travelling gnome in the garden.
+- TRIBUTES: little easter eggs everywhere (my other games, LucasArts, Sierra, Zork, Amiga, C64...). Not needed to
+  finish - count them on the MEDALS screen. DEV menu (CTRL+ALT+D): "List all tributes found", skip to the Moon Dance.
 
 ## Controls
 | | Keyboard + mouse | Gamepad | Joystick |

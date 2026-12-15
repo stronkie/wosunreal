@@ -20,3 +20,19 @@
   his walk / run / jump animations (ABP_Unarmed), in Mark's colours (PlayerColors in DefaultGame.ini).
   OPEN_IN_UNREAL.bat / BUILD_GAME.bat copy Manny from the Unreal install into Content/Characters (not on GitHub).
   Plugins ControlRig + FullBodyIK on. Movement, camera, coins, saves, DEV menu unchanged.
+- 1.4 (2026-12-15) Point-and-click adventures: AStronkieAdventureGameMode runs a whole chapter from a story file
+  (Content/StronkieData/Story/*.json): hotspots, characters (Manny/Quinn people + smooth plush Stronkies), Walk To /
+  Talk To / Look At / Use, inventory bar with item icons, item + item combining, dialogue trees with mouse choices,
+  portraits, cards, night/day, travel, a dance scene with lyrics, music per area. Story flags + inventory saved
+  (NEW GAME / CONTINUE on the title). No death, no dead ends. TRIBUTES: optional easter eggs counted on the MEDALS
+  screen (Tribute / Tribute Hunter / Tribute Master medals), DEV "List all tributes found". World builder: groups
+  (shown/hidden by the story), lights, pictures, signs and named spots. A map's old world is swapped for the
+  game mode's world.
+
+# World of Stronkie 2 - changelog
+- 0.4 (2026-12-15) Chapter One Adventure "The Festival of Two Moons": 3D point-and-click, coin game removed.
+  Landing Meadow (STARRAVEN, red mushroom), Village Square (fountain, Old Well, Gobbo's stall, festival lanterns +
+  bunting), Elder Zooma's library, Bix's workshop, Moonflower Garden, the gorge with the zip line, the Crystal Cave.
+  Pip, Lyra, Elder Zooma, Bix, Gobbo, the White Rabbit, a travelling gnome (hints). Full puzzle chain to the Moon
+  Dance and the first choice (help Lyra find them / stay on Stronkie), saved for Chapter Two. Art from the PC remake
+  (portraits, item icons, location cards). New music: garden + Moon Dance. 34 optional TRIBUTES.

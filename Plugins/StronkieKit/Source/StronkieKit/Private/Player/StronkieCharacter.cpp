@@ -74,11 +74,16 @@ AStronkieCharacter::AStronkieCharacter()
 void AStronkieCharacter::ApplyLook()
 {
 	const UStronkieKitSettings* S = GetDefault<UStronkieKitSettings>();
-	USkeletalMesh* SkMesh = LoadObject<USkeletalMesh>(nullptr, *S->PlayerMesh);
+	FString MeshPath = LookMesh.IsEmpty() ? S->PlayerMesh : LookMesh;
+	if (MeshPath.Equals(TEXT("manny"), ESearchCase::IgnoreCase)) MeshPath = TEXT("/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple");
+	if (MeshPath.Equals(TEXT("quinn"), ESearchCase::IgnoreCase)) MeshPath = TEXT("/Game/Characters/Mannequins/Meshes/SKM_Quinn_Simple.SKM_Quinn_Simple");
+	const TArray<FLinearColor>& Colors = LookColors.Num() > 0 ? LookColors : S->PlayerColors;
+	if (!FMath::IsNearlyEqual(LookScale, 1.f)) SetActorScale3D(FVector(LookScale));
+	USkeletalMesh* SkMesh = LoadObject<USkeletalMesh>(nullptr, *MeshPath);
 	UClass* Anim = LoadObject<UClass>(nullptr, *S->PlayerAnim);
 	if (!SkMesh)
 	{
-		UE_LOG(LogStronkie, Warning, TEXT("Player mesh not found: %s - run OPEN_IN_UNREAL.bat (it copies Manny into Content/Characters)"), *S->PlayerMesh);
+		UE_LOG(LogStronkie, Warning, TEXT("Character mesh not found: %s - run OPEN_IN_UNREAL.bat (it copies Manny into Content/Characters)"), *MeshPath);
 		if (UStronkieSubsystem* Kit = UStronkieSubsystem::Get(this))
 			Kit->GetUI()->ShowMessage(TEXT("PLAYER MESH MISSING - RUN OPEN_IN_UNREAL.BAT"), FLinearColor(1.f, 0.3f, 0.2f), 6.f);
 		return;
@@ -88,12 +93,12 @@ void AStronkieCharacter::ApplyLook()
 	else UE_LOG(LogStronkie, Warning, TEXT("Player animation not found: %s"), *S->PlayerAnim);
 
 	// Mark's colours on the smooth body (materials only)
-	for (int32 i = 0; i < GetMesh()->GetNumMaterials() && i < S->PlayerColors.Num(); ++i)
+	for (int32 i = 0; i < GetMesh()->GetNumMaterials() && i < Colors.Num(); ++i)
 	{
 		UMaterialInterface* Base = GetMesh()->GetMaterial(i);
 		if (!Base) continue;
 		UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Base, this);
-		const FLinearColor Col = S->PlayerColors[i];
+		const FLinearColor Col = Colors[i];
 		M->SetVectorParameterValue(TEXT("Paint Tint"), Col);    // Manny's colour
 		M->SetVectorParameterValue(TEXT("LogoTint"), Col);
 		M->SetVectorParameterValue(TEXT("Tint"), Col);
@@ -148,6 +153,23 @@ void AStronkieCharacter::SetThirdPerson(bool bOn)
 	}
 }
 
+void AStronkieCharacter::WalkTo(const FVector& InTarget, float AcceptRadius, TFunction<void()> OnArrive)
+{
+	Target = InTarget;
+	TargetRadius = FMath::Max(40.f, AcceptRadius);
+	OnArriveFn = MoveTemp(OnArrive);
+	bHasTarget = true;
+	StuckTime = 0.f;
+	FVector ToT = Target - GetActorLocation(); ToT.Z = 0.f;
+	LastTargetDist = ToT.Size() + 1000.f;
+}
+
+void AStronkieCharacter::StopWalking()
+{
+	bHasTarget = false;
+	OnArriveFn = nullptr;
+}
+
 void AStronkieCharacter::TeleportToSpot(const FVector& Location, float Yaw)
 {
 	SetActorLocation(Location, false, nullptr, ETeleportType::TeleportPhysics);
@@ -165,7 +187,8 @@ void AStronkieCharacter::Tick(float DeltaTime)
 	const FStronkieInputState& In = Kit->GetInput()->State;
 	const UStronkieDevMenu* Dev = Kit->GetDevMenu();
 	UCharacterMovementComponent* Move = GetCharacterMovement();
-	const bool bMenus = Kit->WantsCursor();
+	const bool bMenus = Kit->GetUI()->WantsCursor();           // a menu is open (not the adventure pointer)
+	const bool bPointer = Kit->bAdventureCursor;
 
 	// ---- DEV cheats: fly through walls, super speed
 	if (Dev->bFlyMode != bFlying)
@@ -183,12 +206,21 @@ void AStronkieCharacter::Tick(float DeltaTime)
 		// ---- look (360 degrees)
 		// (set directly, so it does not depend on Unreal's input scale settings)
 		FRotator CR = Controller->GetControlRotation();
-		CR.Yaw = FRotator::NormalizeAxis(CR.Yaw + In.Look.X);
-		CR.Pitch = FRotator::NormalizeAxis(CR.Pitch) + In.Look.Y;   // mouse / stick up = look up
+		FVector2D Look = In.Look;
+		if (bPointer)
+		{
+			// point and click: the mouse is the pointer; turn the camera with Q / E (or the right stick)
+			if (In.bLookFromMouse) Look = FVector2D::ZeroVector;
+			if (Kit->GetInput()->IsDown(EKeys::Q)) Look.X -= 90.f * DeltaTime;
+			if (Kit->GetInput()->IsDown(EKeys::E)) Look.X += 90.f * DeltaTime;
+			CR.Pitch = FMath::FInterpTo(FRotator::NormalizeAxis(CR.Pitch), -22.f, DeltaTime, 2.f);
+		}
+		CR.Yaw = FRotator::NormalizeAxis(CR.Yaw + Look.X);
+		CR.Pitch = FRotator::NormalizeAxis(CR.Pitch) + Look.Y;   // mouse / stick up = look up
 		CR.Pitch = FMath::Clamp(CR.Pitch, bThirdPerson ? -60.f : -80.f, bThirdPerson ? 35.f : 80.f);
 
 		// joystick players have no look stick: the camera slowly swings behind the walking player
-		if (In.Look.IsNearlyZero()) NoLookTime += DeltaTime; else NoLookTime = 0.f;
+		if (Look.IsNearlyZero()) NoLookTime += DeltaTime; else NoLookTime = 0.f;
 		if (bThirdPerson && NoLookTime > 1.2f && GetVelocity().Size2D() > 150.f && In.Move.Y >= -0.2f)
 		{
 			CR.Yaw = FMath::FixedTurn(CR.Yaw, GetActorRotation().Yaw, 70.f * DeltaTime);
@@ -201,6 +233,36 @@ void AStronkieCharacter::Tick(float DeltaTime)
 		const FVector Right = FRotationMatrix(YawRot).GetUnitAxis(EAxis::Y);
 		AddMovementInput(Fwd, In.Move.Y);
 		AddMovementInput(Right, In.Move.X);
+
+		// point and click walking (keys / stick take over at once)
+		if (bHasTarget)
+		{
+			if (!In.Move.IsNearlyZero()) { StopWalking(); }
+			else
+			{
+				FVector ToT = Target - GetActorLocation(); ToT.Z = 0.f;
+				const float Dist = ToT.Size();
+				if (Dist <= TargetRadius)
+				{
+					bHasTarget = false;
+					TFunction<void()> Fn = MoveTemp(OnArriveFn); OnArriveFn = nullptr;
+					if (Fn) Fn();
+				}
+				else
+				{
+					AddMovementInput(ToT / Dist, 1.f);
+					// blocked (wall, house)? after a moment do it anyway - the player never gets stuck
+					StuckTime = (LastTargetDist - Dist < 30.f * DeltaTime) ? StuckTime + DeltaTime : 0.f;
+					LastTargetDist = Dist;
+					if (StuckTime > 0.9f)
+					{
+						bHasTarget = false;
+						TFunction<void()> Fn = MoveTemp(OnArriveFn); OnArriveFn = nullptr;
+						if (Fn) Fn();
+					}
+				}
+			}
+		}
 
 		if (bFlying)
 		{

@@ -8,7 +8,7 @@ public class WoS2 : ModuleRules
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 		PublicDependencyModuleNames.AddRange(new string[]
 		{
-			"Core", "CoreUObject", "Engine", "InputCore", "Slate", "SlateCore", "StronkieKit"
+			"Core", "CoreUObject", "Engine", "InputCore", "Slate", "SlateCore", "Json", "StronkieKit"
 		});
 	}
 }

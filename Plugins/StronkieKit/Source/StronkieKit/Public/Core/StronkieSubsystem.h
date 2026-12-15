@@ -77,6 +77,10 @@ public:
 	bool IsTopWidget(const TSharedRef<SWidget>& Widget) const;
 	/** Set once the intro movie has played in this session. */
 	bool bIntroShown = false;
+	/** Story games: true = NEW GAME (story starts again), false = CONTINUE. */
+	bool bNewGame = true;
+	/** Adventure: the mouse pointer stays on screen while playing (point and click). */
+	bool bAdventureCursor = false;
 	bool WantsCursor() const;
 
 	// ---- options

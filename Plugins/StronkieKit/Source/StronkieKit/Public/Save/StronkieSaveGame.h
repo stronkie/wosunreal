@@ -50,6 +50,10 @@ struct FStronkieSaveData
 	/** Ids of medals earned, with the date. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Save") TMap<FString, FString> Medals;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Save") FStronkieOptions Options;
+	/** Adventure: items the player carries (ids). Story flags/choices are in Progress as "story.<flag>". */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Save") TArray<FString> Inventory;
+	/** Adventure: where the player was (spot name) - CONTINUE starts there. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Save") FString StorySpot;
 };
 
 UCLASS()
