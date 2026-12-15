@@ -138,6 +138,25 @@ public:
 	float ZoneWeight(FName Kind, const FVector& Where) const;
 	const TArray<FStronkieZone>& GetZones() const { return Zones; }
 	virtual void Tick(float DeltaTime) override;
+
+	// ---- Asset packs (Fab packs in Content/): real meshes and ready-made buildings instead of basic shapes.
+	// Every call returns nullptr / 0 when the pack is not there - then build a placeholder.
+	/** Fit: Uniform = keep proportions, as big as fits in Size; Stretch = exactly Size; Height = Size.Z tall;
+	 *  Native = the mesh's own size times Size.X. Bottom = the point the mesh stands on (centre of its foot). */
+	enum class EFit : uint8 { Uniform, Stretch, Height, Native };
+	UStaticMeshComponent* AddMesh(const TCHAR* Path, const FVector& Bottom, const FVector& Size, float Yaw, bool bCollision = true, EFit Fit = EFit::Uniform, float Pitch = 0.f, float Roll = 0.f);
+	/** A Blueprint actor (a whole house ...) scaled so it fits Size, its front door facing Yaw; only in the game. */
+	AActor* AddBlueprint(const TCHAR* ClassPath, const FVector& Bottom, const FVector& Size, float Yaw);
+	/** Repeats a modular mesh (wall, floor tile) to fill a box; the thin side follows the box. Returns the count. */
+	int32 AddTiled(const TCHAR* Path, const FVector& Center, const FVector& Size, float Yaw, bool bCollision = true);
+	/** Is that mesh there (pack installed)? */
+	bool HasMesh(const TCHAR* Path);
+	/** The mesh's own size in cm (zero when it is not there). */
+	FVector MeshSize(const TCHAR* Path);
+	/** A flat thing (board, poster, wall piece) facing FaceYaw, whatever way the mesh was modelled. */
+	UStaticMeshComponent* AddPanel(const TCHAR* Path, const FVector& Bottom, float Width, float Height, float FaceYaw, bool bCollision = true);
+	/** Moves a named spot onto whatever is under it (a tower platform, a hill ...). */
+	void SnapSpotToGround(FName Name, float Above = 50.f);
 	/** Flat picture in the world (painting, poster) from Content/StronkieData/Art/<File>. Size in cm. */
 	void AddPicture(const FVector& Loc, const FRotator& Rot, const FVector2D& Size, const FString& File);
 	/** Sign with text (shop sign, poster title). */
@@ -203,6 +222,12 @@ private:
 	TArray<FStronkieZone> Zones;
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> AliveComps;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> GlowMaterial;
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> PackComps;
+	UPROPERTY(Transient) TArray<TObjectPtr<AActor>> PackActors;
+	TArray<FName> GroupOfActor;   // same index as PackActors
+	UPROPERTY(Transient) TMap<FString, TObjectPtr<UStaticMesh>> PackMeshes;
+	TSet<FString> MissingPack;
+	UStaticMesh* PackMesh(const TCHAR* Path);
 	int32 Parts = 0;
 	bool bBuilt = false;
 };

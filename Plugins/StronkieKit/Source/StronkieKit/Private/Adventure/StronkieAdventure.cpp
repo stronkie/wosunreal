@@ -286,7 +286,7 @@ void AStronkiePlush::BuildGlider()
 	Part(2, FVector(10, 0, 62), FVector(300, 70, 30), FLinearColor(0.2f, 0.12f, 0.06f));   // the two seats
 	Part(3, FVector(250, 0, 45), FVector(70, 70, 120), Brass, FRotator(-90, 0, 0));        // nose
 	Part(0, FVector(0, 0, 150), FVector(110, 980, 8), Cloth);                              // wing
-	for (int32 i = 0; i < 9; ++i)
+	for (int32 i = 0; i < 9 && Look.bSail; ++i)
 		Part(0, FVector(-20, -440 + i * 110, 152), FVector(70, 100, 9), Flags[i % 6]);     // bunting sail on the wing
 	for (int32 s = -1; s <= 1; s += 2)
 		Part(1, FVector(0, s * 120, 95), FVector(8, 8, 110), Wood, FRotator(0, 0, s * 20)); // struts
@@ -441,6 +441,8 @@ void AStronkieAdventureGameMode::GoToChapter(int32 N)
 	if (!K) return;
 	K->GetSave()->SetProgress(TEXT("story.chapter"), FMath::Max(1, N), false);
 	K->GetSave()->Data.StorySpot.Reset();
+	K->GetSave()->Data.bHasPlayerPos = false;
+	bHaveSafe = false;
 	K->GetSave()->Save();
 	K->bNewGame = false;
 	Queue.Reset();
@@ -475,6 +477,17 @@ FTransform AStronkieAdventureGameMode::GetPlayerSpawn() const
 {
 	AStronkieAdventureGameMode* Self = const_cast<AStronkieAdventureGameMode*>(this);
 	Self->LoadStory();
+	// CONTINUE: the exact place you were standing (same chapter), checked so you never start inside something
+	if (UStronkieSubsystem* KS = Kit())
+	{
+		const FStronkieSaveData& SD = KS->GetSave()->Data;
+		if (!KS->bNewGame && SD.bHasPlayerPos && SD.PlayerChapter == LoadedChapter && Scene)
+		{
+			const FVector Safe = FindSafe(SD.PlayerPos);
+			UE_LOG(LogStronkie, Log, TEXT("Continue at the saved position %s -> %s"), *SD.PlayerPos.ToCompactString(), *Safe.ToCompactString());
+			return FTransform(FRotator(0.f, SD.PlayerYaw, 0.f), Safe);
+		}
+	}
 	FString SpotName;
 	if (UStronkieSubsystem* K = Kit()) SpotName = K->GetSave()->Data.StorySpot;
 	if (SpotName.IsEmpty() && Story.IsValid())
@@ -485,10 +498,137 @@ FTransform AStronkieAdventureGameMode::GetPlayerSpawn() const
 	FTransform T;
 	if (Scene && !SpotName.IsEmpty() && Scene->FindSpot(FName(*SpotName), T))
 	{
-		T.AddToTranslation(FVector(0, 0, 100));
+		T.SetLocation(FindSafe(T.GetLocation()));
 		return T;
 	}
-	return Super::GetPlayerSpawn();
+	float Yaw = 0.f;
+	const FVector Safe = SafeSpotLocation(&Yaw);
+	return FTransform(FRotator(0.f, Yaw, 0.f), Safe);
+}
+
+// ======================================================================= safe spawn / unstuck
+
+bool AStronkieAdventureGameMode::IsSafeSpot(const FVector& Where, FVector& OutCenter) const
+{
+	UWorld* W = GetWorld();
+	if (!W) return false;
+	if (Scene && Scene->ZoneWeight(TEXT("nospawn"), Where) > 0.f) return false;
+	// find the ground under it
+	FHitResult Hit;
+	FCollisionQueryParams Q(TEXT("StronkieSafe"), false);
+	if (APawn* Pl = UGameplayStatics::GetPlayerPawn(this, 0)) Q.AddIgnoredActor(Pl);
+	if (!W->LineTraceSingleByChannel(Hit, Where + FVector(0, 0, 250.f), Where - FVector(0, 0, 600.f), ECC_WorldStatic, Q)) return false;
+	if (Scene && Scene->ZoneWeight(TEXT("nospawn"), Hit.ImpactPoint) > 0.f) return false;
+	OutCenter = Hit.ImpactPoint + FVector(0, 0, 100.f);
+	// is there room for the player's body?
+	return !W->OverlapBlockingTestByChannel(OutCenter, FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(44.f, 92.f), Q);
+}
+
+FVector AStronkieAdventureGameMode::SafeSpotLocation(float* OutYaw) const
+{
+	FString Name = TEXT("safe_spawn");
+	if (Story.IsValid())
+	{
+		const FString S = JField(Story, TEXT("safe_spot"));
+		if (!S.IsEmpty()) Name = S;
+		// "safe_spots": [{"if": [...], "spot": "x"}, ...] first match wins (e.g. up in the mountains after the flight)
+		const TArray<TSharedPtr<FJsonValue>>* List = nullptr;
+		if (Story->TryGetArrayField(TEXT("safe_spots"), List))
+			for (const auto& V : *List)
+			{
+				const TSharedPtr<FJsonObject> O = V->AsObject();
+				const TArray<TSharedPtr<FJsonValue>>* C = nullptr;
+				if (O.IsValid() && (!O->TryGetArrayField(TEXT("if"), C) || CheckConds(C))) { Name = JField(O, TEXT("spot")); break; }
+			}
+	}
+	FTransform T;
+	if (Scene && Scene->FindSpot(FName(*Name), T))
+	{
+		if (OutYaw) *OutYaw = T.Rotator().Yaw;
+		return T.GetLocation() + FVector(0, 0, 100.f);
+	}
+	if (OutYaw) *OutYaw = 0.f;
+	return Scene ? Scene->PlayerStart : FVector(0, -1200, 120);
+}
+
+FVector AStronkieAdventureGameMode::FindSafe(const FVector& InWant) const
+{
+	FVector C, Want = InWant;
+	// a save inside a no-spawn place (the fountain) goes to the safe spawn spot (Village Square, in front of Elder Zooma's hut)
+	if (Scene && Scene->ZoneWeight(TEXT("nospawn"), Want) > 0.f)
+	{
+		UE_LOG(LogStronkie, Warning, TEXT("Saved position %s is inside a no-spawn place - moved to the safe spawn spot"), *Want.ToCompactString());
+		Want = SafeSpotLocation();
+	}
+	if (IsSafeSpot(Want, C)) return C;
+	// look around it, closest first
+	for (float R = 120.f; R <= 1200.f; R += 120.f)
+		for (int32 a = 0; a < 16; ++a)
+		{
+			const FVector P = Want + FRotator(0.f, a * 22.5f, 0.f).Vector() * R;
+			if (IsSafeSpot(P, C)) return C;
+		}
+	UE_LOG(LogStronkie, Warning, TEXT("No safe ground near %s - using the safe spawn spot"), *Want.ToCompactString());
+	return SafeSpotLocation();
+}
+
+void AStronkieAdventureGameMode::Unstuck(bool bToVillage)
+{
+	AStronkieCharacter* P = Player();
+	if (!P) return;
+	float Yaw = P->GetActorRotation().Yaw;
+	FVector To = (bHaveSafe && !bToVillage) ? LastSafe : SafeSpotLocation(&Yaw);
+	To = FindSafe(To);
+	P->StopWalking();
+	P->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+	P->TeleportToSpot(To, Yaw);
+	if (UStronkieSubsystem* K = Kit())
+	{
+		K->GetUI()->FadeTo(1.f, 0.f); K->GetUI()->FadeTo(0.f, 0.6f);
+		K->GetUI()->ShowMessage(TEXT("UNSTUCK!"), FLinearColor(0.6f, 0.9f, 1.f), 2.f);
+	}
+	AreaCheck = 0.f;
+}
+
+void AStronkieAdventureGameMode::RememberPosition(float Dt)
+{
+	AStronkieCharacter* P = Player();
+	UStronkieSubsystem* K = Kit();
+	if (!P || !K || Wait == EWait::Fly || Wait == EWait::Dance) return;
+	SafeTimer -= Dt;
+	if (SafeTimer <= 0.f)
+	{
+		SafeTimer = 0.75f;
+		FVector C;
+		if (P->GetCharacterMovement()->IsMovingOnGround() && IsSafeSpot(P->GetActorLocation(), C))
+		{
+			LastSafe = C; LastSafeYaw = P->GetActorRotation().Yaw; bHaveSafe = true;
+		}
+	}
+	SaveTimer -= Dt;
+	if (SaveTimer <= 0.f && bHaveSafe && FVector::Dist(LastSafe, LastSaved) > 150.f)
+	{
+		SaveTimer = 4.f;
+		FStronkieSaveData& D = K->GetSave()->Data;
+		D.bHasPlayerPos = true; D.PlayerPos = LastSafe; D.PlayerYaw = LastSafeYaw; D.PlayerChapter = LoadedChapter;
+		K->GetSave()->Save();
+		LastSaved = LastSafe;
+	}
+}
+
+void AStronkieAdventureGameMode::EndPlay(const EEndPlayReason::Type Reason)
+{
+	if (UStronkieSubsystem* K = Kit())
+		if (bHaveSafe && Wait != EWait::Fly && !HasFlag(TEXT("chapter_moving")))
+		{
+			FStronkieSaveData& D = K->GetSave()->Data;
+			if (D.PlayerChapter == LoadedChapter || !D.bHasPlayerPos)
+			{
+				D.bHasPlayerPos = true; D.PlayerPos = LastSafe; D.PlayerYaw = LastSafeYaw; D.PlayerChapter = LoadedChapter;
+				K->GetSave()->Save();
+			}
+		}
+	Super::EndPlay(Reason);
 }
 
 // ======================================================================= flags, items, conditions
@@ -663,6 +803,7 @@ void AStronkieAdventureGameMode::ResetStory()
 	for (const FString& Key : Keys) D.Progress.Remove(Key);
 	D.Inventory.Reset();
 	D.StorySpot.Reset();
+	D.bHasPlayerPos = false;
 	D.Progress.Add(TEXT("story.started"), 1);
 	K->GetSave()->Save();
 }
@@ -733,6 +874,7 @@ void AStronkieAdventureGameMode::SpawnStoryActors()
 				if ((*L)->TryGetBoolField(TEXT("sleeping"), B)) PL->Look.bSleeping = B;
 				if ((*L)->TryGetBoolField(TEXT("beast"), B)) PL->Look.bBeast = B;
 				if ((*L)->TryGetBoolField(TEXT("glider"), B)) PL->Look.bGlider = B;
+				if ((*L)->TryGetBoolField(TEXT("sail"), B)) PL->Look.bSail = B;
 				if ((*L)->TryGetArrayField(TEXT("ear_inner"), CA)) PL->Look.EarInner = JColor(*CA);
 			}
 			PL->FinishSpawning(Hidden);
@@ -852,6 +994,14 @@ void AStronkieAdventureGameMode::Tick(float DeltaSeconds)
 	AStronkieCharacter* P = Player();
 	if (P) P->bControlsLocked = IsBusy();
 	UStronkieInput* In = K->GetInput();
+	RememberPosition(Dt);
+	// stuck? hold the right stick in (R3, or both sticks) - or F9 - for 3 seconds: back to the last safe place
+	if (In->IsDown(EKeys::Gamepad_RightThumbstick) || In->IsDown(EKeys::F9))
+	{
+		StuckHold += Dt;
+		if (StuckHold >= 3.f) { StuckHold = -999.f; if (Wait != EWait::Fly && Wait != EWait::Dance) Unstuck(false); }
+	}
+	else StuckHold = 0.f;
 
 	// --- the story runs
 	StepQueue(Dt);
@@ -1209,7 +1359,12 @@ void AStronkieAdventureGameMode::StepFly(float Dt)
 	// landed
 	P->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
 	P->TeleportToSpot(FlyTo, Yaw);
-	if (UStronkieSubsystem* K = Kit()) { K->GetSave()->Data.StorySpot = FlySpot; K->GetSave()->Save(); }
+	if (UStronkieSubsystem* K = Kit())
+	{
+		FStronkieSaveData& D = K->GetSave()->Data;
+		D.StorySpot = FlySpot; D.bHasPlayerPos = true; D.PlayerPos = FlyTo; D.PlayerYaw = Yaw; D.PlayerChapter = LoadedChapter;
+		K->GetSave()->Save();
+	}
 	Wait = EWait::None;
 	NpcSpotNow.Reset();
 	RefreshWorld();
@@ -1314,6 +1469,8 @@ bool AStronkieAdventureGameMode::Exec(const TArray<TSharedPtr<FJsonValue>>& A)
 			{
 				K->GetSave()->SetProgress(TEXT("story.chapter"), NextChapter, false);
 				K->GetSave()->Data.StorySpot.Reset();
+				K->GetSave()->Data.bHasPlayerPos = false;
+				bHaveSafe = false;
 				K->GetSave()->Save();
 			}
 		}
@@ -1377,6 +1534,10 @@ void AStronkieAdventureGameMode::Travel(const FString& Spot, bool bFade)
 	{
 		if (bFade) { K->GetUI()->FadeTo(1.f, 0.f); K->GetUI()->FadeTo(0.f, 0.8f); }
 		K->GetSave()->Data.StorySpot = Spot;
+		K->GetSave()->Data.bHasPlayerPos = true;
+		K->GetSave()->Data.PlayerPos = T.GetLocation() + FVector(0, 0, 100);
+		K->GetSave()->Data.PlayerYaw = T.Rotator().Yaw;
+		K->GetSave()->Data.PlayerChapter = LoadedChapter;
 		K->GetSave()->Save();
 	}
 	P->StopWalking();
@@ -1791,6 +1952,8 @@ void AStronkieAdventureGameMode::AddCheats()
 		TArray<FString> Ids; Self->ItemDefs.GetKeys(Ids);
 		for (const FString& I : Ids) Self->GiveItem(I);
 	});
+	D->AddCheat(TEXT("Unstuck - Teleport to ") + (JField(Story, TEXT("safe_spot_name")).IsEmpty() ? FString(TEXT("the safe spot")) : JField(Story, TEXT("safe_spot_name"))),
+		[Self]() { if (Self.IsValid()) Self->Unstuck(true); });
 	D->AddCheat(TEXT("Night / day"), [Self]() { if (Self.IsValid()) Self->SetFlag(TEXT("night"), !Self->HasFlag(TEXT("night"))); });
 	D->AddCheat(TEXT("Clear the dialogue / actions (unstick)"), [Self]()
 	{

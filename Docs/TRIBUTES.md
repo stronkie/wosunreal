@@ -14,12 +14,22 @@ Found tributes stay found (also after NEW GAME). Every location has at least 2: 
 | The Gorge | Edge: fake "YOU HAVE DIED ... just kidding" | DON'T PANIC towel; rubber chicken with a pulley on the zip line |
 | Crystal Cave | Pixel painting; dark tunnel "pitch black ... grue" | Pac-Man dots + bonus cherries |
 
+## Chapter Two - in the game now (16 new, 50 in total)
+| Place | Tributes |
+|---|---|
+| Village Square | Grand Theft Glider VI poster now DELAYED; Gobbo sold Vex's tent (talk) |
+| Bix's workshop | Kickstart 1.3, 2.0 and 3.1 in the junk |
+| Snowy Ledge | Vex's old tent; FOR SALE sign (slightly evil) |
+| Ice Cave | red cap frozen in the ice; footprints chasing a skier (outside) |
+| Museum | Hall of the Hero (Groucho glasses, Pip's kite, Vex's plug, 16 star fragments, Edmund's portrait, sandwich); Roger's bucket ON LOAN; tiny city model; Ghost Zappers poster |
+| Computer Lab | the four computers (Amiga 500, C64 wants 5.25", Atari ST FORMAT?, DOS Abort Retry Fail?); ASTRO CHICKEN high score |
+Quill's test itself uses KX-9 / "Ken sent me" / the three-headed monkey (story, not optional).
+
 ## Later chapters - must go in when the chapter is built
-- Grand Theft Glider VI poster: Chapter Two "DELAYED", Chapter Five "OUT NOW". More Stronkie Soft game posters/books/items each chapter.
+- Grand Theft Glider VI poster: Chapter Five "OUT NOW" (Chapter Two DELAYED is in). More Stronkie Soft game posters/books/items each chapter.
 - "Look behind you, a three-headed monkey!" when facing LeChuckle / Vex.
 - Chapter Five insult duel with Monkey Island style insults.
 - Forest: "IT'S DANGEROUS TO GO ALONE! Take this." - wooden sword joke item.
 - Lumara: "Larry's Lounge" sign, "What happens in Larry's stays in Larry's".
-- Computer Lab: Amiga 500, C64, Atari ST, DOS PC, "Abort, Retry, Fail?"; the Sacred Floppy.
 - Pac-Man maze with dots and cherries; more falling-block crates; GURU MEDITATION; a Sierra dead-end joke room.
 - Roger Wilco jokes, Monolith Burger, "Don't panic", "You have died - just kidding" where they fit.

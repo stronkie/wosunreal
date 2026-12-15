@@ -1,4 +1,4 @@
-// World of Stronkie 2 - Chapter One world: Landing Meadow, Village Square (festival), Elder Zooma's
+// World of Stronkie 2 - the world of all chapters (named after Chapter One). Chapter One: Landing Meadow, Village Square (festival), Elder Zooma's
 // library, Bix's workshop, Moonflower Garden, the gorge with the zip line and the Crystal Cave.
 // Built in code with the kit's world builder, after the PC remake art. Hotspots / story: chapter1.json
 // (they find their places by the spot names made here).
@@ -25,7 +25,18 @@ private:
 	void GorgeAndCave();
 	void Library();
 	void Workshop();
-	void Room(const FVector& C, float SX, float SY, float H, const FLinearColor& Wall, const FLinearColor& Floor);
+	void Room(const FVector& C, float SX, float SY, float H, const FLinearColor& Wall, const FLinearColor& Floor, bool bStoneFloor = true);
+	bool House(const FVector& At, float Radius, float Height, float DoorYaw, int32 Variant);
+	void Cliff(const FVector& At, const FVector& Size, float Yaw);
+	// Chapter Two (WoS2ChapterTwoWorld.cpp)
+	void ChapterTwoVillage();
+	void Plateau();
+	void Ledge();
+	void IceCave();
+	void Temple();
+	void Footprints(const FVector& From, const FVector& To, float Size, int32 Count, bool bSki = false);
+	void Computer(const FVector& At, int32 Kind, float FaceYaw);
+	void SnapToFloor(FName Spot, const FVector& XY, float MaxZ);
 	void RoundHut(const FVector& At, float Radius, float Height, float DoorYaw, const FLinearColor& Wood, const FLinearColor& Thatch);
 	void PurpleTree(const FVector& At, float S);
 	void LavenderField(const FVector2D& Min, const FVector2D& Max, float Step, const FVector2D& PathHalf);

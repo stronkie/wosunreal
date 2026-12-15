@@ -1928,7 +1928,8 @@
        ],
        [
         "end",
-        "End of Chapter One.\n\nTo be continued in Chapter Two: The Star Shard."
+        "End of Chapter One.\n\nTo be continued in Chapter Two: The Star Shard.",
+        "2"
        ]
       ]
      },
@@ -1959,7 +1960,8 @@
        ],
        [
         "end",
-        "End of Chapter One.\n\nTo be continued in Chapter Two: The Star Shard."
+        "End of Chapter One.\n\nTo be continued in Chapter Two: The Star Shard.",
+        "2"
        ]
       ]
      }
@@ -2586,6 +2588,16 @@
   }
  },
  "groups": {
+  "gtg_soon": [],
+  "gtg_delayed": [
+   "c2_never"
+  ],
+  "c2_bunting_high": [
+   "c2_never"
+  ],
+  "lens_in_scope": [
+   "c2_never"
+  ],
   "moonflower_closed": [
    "!moonflower_bloomed"
   ],
@@ -2681,7 +2693,251 @@
    "\"...dance until the stars go home.\""
   ]
  },
+ "safe_spot": "square_safe",
+ "safe_spot_name": "Village Square",
  "cheats": [
+  {
+   "name": "Chapter Two: start (Chapter One done, promise A - help her)",
+   "do": [
+    [
+     "set",
+     "ship_open"
+    ],
+    [
+     "set",
+     "got_water"
+    ],
+    [
+     "set",
+     "got_chicken"
+    ],
+    [
+     "set",
+     "knows_moonflower"
+    ],
+    [
+     "set",
+     "knows_lore"
+    ],
+    [
+     "set",
+     "crossed_gorge"
+    ],
+    [
+     "set",
+     "got_crystal"
+    ],
+    [
+     "set",
+     "got_little"
+    ],
+    [
+     "set",
+     "made_starlit"
+    ],
+    [
+     "set",
+     "moonflower_bloomed"
+    ],
+    [
+     "set",
+     "pip_ran"
+    ],
+    [
+     "set",
+     "met_lyra"
+    ],
+    [
+     "set",
+     "met_zooma"
+    ],
+    [
+     "set",
+     "dance_yes"
+    ],
+    [
+     "set",
+     "shard_glow"
+    ],
+    [
+     "set",
+     "chapter_done"
+    ],
+    [
+     "set",
+     "got_watch"
+    ],
+    [
+     "give",
+     "rubber_chicken"
+    ],
+    [
+     "give",
+     "little_crystal"
+    ],
+    [
+     "give",
+     "pocket_watch"
+    ],
+    [
+     "take",
+     "lucky_coin"
+    ],
+    [
+     "take",
+     "festival_ribbon"
+    ],
+    [
+     "take",
+     "tow_rope"
+    ],
+    [
+     "take",
+     "bucket_water"
+    ],
+    [
+     "take",
+     "starlit_water"
+    ],
+    [
+     "take",
+     "sky_crystal"
+    ],
+    [
+     "set",
+     "choice_help"
+    ],
+    [
+     "unset",
+     "choice_stay"
+    ],
+    [
+     "chapter",
+     "2"
+    ]
+   ]
+  },
+  {
+   "name": "Chapter Two: start (Chapter One done, promise B - stay)",
+   "do": [
+    [
+     "set",
+     "ship_open"
+    ],
+    [
+     "set",
+     "got_water"
+    ],
+    [
+     "set",
+     "got_chicken"
+    ],
+    [
+     "set",
+     "knows_moonflower"
+    ],
+    [
+     "set",
+     "knows_lore"
+    ],
+    [
+     "set",
+     "crossed_gorge"
+    ],
+    [
+     "set",
+     "got_crystal"
+    ],
+    [
+     "set",
+     "got_little"
+    ],
+    [
+     "set",
+     "made_starlit"
+    ],
+    [
+     "set",
+     "moonflower_bloomed"
+    ],
+    [
+     "set",
+     "pip_ran"
+    ],
+    [
+     "set",
+     "met_lyra"
+    ],
+    [
+     "set",
+     "met_zooma"
+    ],
+    [
+     "set",
+     "dance_yes"
+    ],
+    [
+     "set",
+     "shard_glow"
+    ],
+    [
+     "set",
+     "chapter_done"
+    ],
+    [
+     "set",
+     "got_watch"
+    ],
+    [
+     "give",
+     "rubber_chicken"
+    ],
+    [
+     "give",
+     "little_crystal"
+    ],
+    [
+     "give",
+     "pocket_watch"
+    ],
+    [
+     "take",
+     "lucky_coin"
+    ],
+    [
+     "take",
+     "festival_ribbon"
+    ],
+    [
+     "take",
+     "tow_rope"
+    ],
+    [
+     "take",
+     "bucket_water"
+    ],
+    [
+     "take",
+     "starlit_water"
+    ],
+    [
+     "take",
+     "sky_crystal"
+    ],
+    [
+     "set",
+     "choice_stay"
+    ],
+    [
+     "unset",
+     "choice_help"
+    ],
+    [
+     "chapter",
+     "2"
+    ]
+   ]
+  },
   {
    "name": "Chapter One: skip to the Moon Dance",
    "do": [

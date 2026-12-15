@@ -142,6 +142,32 @@ gg.add(P(8, melody=g1, lead='strings', chords=gc1, voice='harm', vinst='choir', 
 gg.add(P(8, melody=g2, lead='horn', chords=gc2, voice='harm', vinst='pizz', drums='march', bass='root', level=0.65))
 songs['gorge'] = gg; kinds['gorge'] = 'game'
 
+# ------------------------------------------------ mountain: wide, cold, brave (D minor, Crystal Mountains)
+mo1 = M('D4:8 A4:8 D5:16 C5:8 A4:8 F4:16 G4:8 A4:8 C5:8 A4:8 D4:32')
+mo2 = M('F4:8 A4:8 C5:16 D5:8 E5:8 F5:16 E5:8 D5:8 C5:8 A4:8 D5:32')
+moc1 = ['Dm', 'Dm', 'Bb', 'F', 'C', 'Gm', 'A', 'Dm']
+moc2 = ['F', 'C', 'Dm', 'Bb', 'Gm', 'C', 'A', 'Dm']
+mo = Song('Crystal Mountains', BANK, bpm=96, filter=True)
+mo.add(P(4, chords=['Dm', 'Bb', 'C', 'A'], voice='harpbells', vinst='pad', drums='roll', bass='root', level=0.2, grow=0.7))
+mo.add(P(8, melody=mo1, lead='flute', chords=moc1, voice='echo', vinst='pad', drums='march', bass='root', level=0.45), loop_here=True)
+mo.add(P(8, melody=mo2, lead='horn', chords=moc2, voice='harm', vinst='strings', drums='march', bass='walk', level=0.65))
+mo.add(P(8, melody=mo1, lead='brass', chords=moc1, voice='harm', vinst='choir', drums='rock', bass='walk', level=1.0))
+mo.add(P(8, melody=mo2, lead='glock', chords=moc2, voice='echo', vinst='pad', drums='march', bass='root', level=0.5))
+songs['mountain'] = mo; kinds['mountain'] = 'game'
+
+# ------------------------------------------------ temple: mysterious, sacred (E minor -> G)
+t1 = M('E4:16 B4:16 A4:8 G4:8 F#4:16 G4:16 A4:8 B4:8 E4:32')
+t2 = M('G4:16 D5:16 C5:8 B4:8 A4:16 B4:16 C5:8 A4:8 B4:32')
+tc1 = ['Em', 'Em', 'C', 'D', 'Em', 'Am', 'B', 'Em']
+tc2 = ['G', 'D', 'C', 'Am', 'Em', 'C', 'D', 'B']
+tp = Song('Sky Temple', BANK, bpm=72, filter=True)
+tp.add(P(4, chords=['Em', 'C', 'Am', 'B'], voice='harpbells', vinst='choir', drums='roll', bass='root', level=0.2, grow=0.6))
+tp.add(P(8, melody=t1, lead='choir', chords=tc1, voice='echo', vinst='pad', drums='march', bass='root', level=0.45), loop_here=True)
+tp.add(P(8, melody=t2, lead='glock', chords=tc2, voice='harm', vinst='choir', drums='march', bass='walk', level=0.6))
+tp.add(P(8, melody=t1, lead='strings', chords=tc1, voice='harm', vinst='choir', drums='rock', bass='walk', level=0.95))
+tp.add(P(8, melody=t2, lead='harp', chords=tc2, voice='echo', vinst='pad', drums='march', bass='root', level=0.45))
+songs['temple'] = tp; kinds['temple'] = 'game'
+
 report = []
 for k, s0 in songs.items():
     s = s0.build()

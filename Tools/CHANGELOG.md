@@ -43,6 +43,14 @@
   AddPointLight kind (flicker / pulse). AStronkieAlive is spawned by the play and title modes.
   Also (for Chapter Two, not used yet): chapters in a row, "fly" action, outfits that change ("looks"),
   Quill-style glasses + satchel, a sleeping beast and a glider as plush shapes.
+- 1.6 (2026-12-15) Asset packs + safe saves:
+  World builder can use Fab packs: AddMesh (fit to a size, so a 2 m placeholder stays 2 m), AddBlueprint (whole
+  houses, turned so their front door faces the door spot), AddTiled (modular walls / floors), AddPanel (boards,
+  bookshelves facing the right way), SnapSpotToGround. Missing pack = the placeholder shapes are built (never breaks).
+  CONTINUE starts at the EXACT saved position (saved every few seconds on safe ground, with the chapter); every
+  spawn is checked: never inside walls / objects / "nospawn" zones (fountain) - the nearest safe ground is used,
+  a save inside the fountain goes to the safe spawn spot. DEV menu: "Unstuck - Teleport to ...". Hold R3 (right
+  stick in) or F9 for 3 s: back to the last safe place. Chapters in a row, "fly" action, outfits ("looks").
 # World of Stronkie 2 - changelog
 - 0.4 (2026-12-15) Chapter One Adventure "The Festival of Two Moons": 3D point-and-click, coin game removed.
   Landing Meadow (STARRAVEN, red mushroom), Village Square (fountain, Old Well, Gobbo's stall, festival lanterns +
@@ -55,3 +63,11 @@
   Music per area: meadow, village, garden, library + workshop (indoor), gorge, Crystal Cave; Moon Dance at night.
 - 0.4c (2026-12-15) Editor: no more "changes to source content files - import?" question (the kit reads
   StronkieData itself); the green Play button starts the game in its own window. M_StronkieGlow in the repo.
+- 0.5 (2026-12-15) Chapter Two: The Star Shard. Moon cake -> Pip -> bunting -> Bix's sail -> Glider Mark Two from the
+  Lookout Tower (Lyra climbs in) -> Snowy Ledge (flight jacket) -> Ice Cave (chicken OR Lyra sings; saved) -> lens ->
+  crystal gate opens for Lyra's shard -> Quill's test (1985 / Ken sent me / three-headed monkey) -> Sacred Floppy ->
+  Amiga 500 + printer (11 minutes) -> telescope 13-31-85 -> the silver and blue world, the voice, the promise, the end
+  card. Floppy can be given back to Quill (saved). 16 new tributes (50 in the game). Mountain + temple music.
+  Packs: FANTASTIC Village Pack (houses, well, market stall, watchtower, trees, lamps, boards, props), Stylised Dungeon
+  Pack (library, temple, museum, lab, Crystal Cave stones), Frostscape (snowy hemlocks, rocks, cliffs). The Pilot wears
+  his orange flight jacket. Fountain rim low (walk out any time); Resume never starts inside the fountain.

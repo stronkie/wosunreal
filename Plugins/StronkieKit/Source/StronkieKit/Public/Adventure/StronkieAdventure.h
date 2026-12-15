@@ -88,6 +88,8 @@ struct FStronkiePlushLook
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Plush") bool bBeast = false;
 	/** Not a creature at all: a two-seat glider with a sail of festival bunting (for the "fly" action). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Plush") bool bGlider = false;
+	/** Glider only: its sail of festival bunting is on. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Plush") bool bSail = true;
 };
 
 /** A plush character (Pip, Bix, Gobbo, Zooma ...): idle bounce, turns to face you, ears can glow. */
@@ -211,6 +213,14 @@ private:
 	void ApplyLooks();
 	void StepFly(float Dt);
 	void GoToChapter(int32 N);
+	/** Safe spawn: is there room for the player here (nothing solid, not in a "nospawn" zone like a fountain)? */
+	bool IsSafeSpot(const FVector& FeetOrCenter, FVector& OutCenter) const;
+	/** Nearest safe place around Want (or the story's safe spot). */
+	FVector FindSafe(const FVector& Want) const;
+	FVector SafeSpotLocation(float* OutYaw = nullptr) const;
+	void Unstuck(bool bToVillage);
+	void RememberPosition(float Dt);
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
 	mutable TSharedPtr<FJsonObject> Story;
 	TMap<FString, TSharedPtr<FJsonObject>> ItemDefs, HotspotDefs, NpcDefs, Dialogues;
@@ -244,6 +254,9 @@ private:
 	int32 NextChapter = 0;
 	TMap<FString, FString> LookNow;
 	TMap<FString, float> HumanHome, HumanGlance, HumanTimer;
+	FVector LastSafe = FVector::ZeroVector, LastSaved = FVector(1e9f);
+	float LastSafeYaw = 0.f, SafeTimer = 0.f, SaveTimer = 0.f, StuckHold = 0.f;
+	bool bHaveSafe = false;
 	FVector FlyFrom = FVector::ZeroVector, FlyTo = FVector::ZeroVector;
 	float FlyTime = 0.f, FlyDur = 10.f, FlyHeight = 3000.f;
 	FString FlyPartner, FlyProp, FlySpot;

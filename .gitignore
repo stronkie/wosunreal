@@ -22,3 +22,12 @@ Plugins/*/Intermediate/
 *.suo
 *.xcworkspace
 make_maps_log.txt
+
+# Fab asset packs: licensed to you, not for a public repo (Add to Project in Fab puts them back)
+Content/Fantastic_Village_Pack/
+Content/Stylised_Dungeon_Pack/
+Content/Frostscape/
+Content/__ExternalActors__/
+Content/__ExternalObjects__/
+Content/Collections/
+Content/Developers/

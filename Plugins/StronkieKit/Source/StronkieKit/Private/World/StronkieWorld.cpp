@@ -151,6 +151,12 @@ void AStronkieWorldBuilder::RegisterInGroup(USceneComponent* Comp)
 
 void AStronkieWorldBuilder::SetGroupVisible(FName Group, bool bVisible)
 {
+	for (int32 i = 0; i < PackActors.Num(); ++i)
+		if (GroupOfActor.IsValidIndex(i) && GroupOfActor[i] == Group && PackActors[i])
+		{
+			PackActors[i]->SetActorHiddenInGame(!bVisible);
+			PackActors[i]->SetActorEnableCollision(bVisible);
+		}
 	for (int32 i = 0; i < GroupComps.Num(); ++i)
 	{
 		if (GroupOfComp.IsValidIndex(i) && GroupOfComp[i] == Group && GroupComps[i])
@@ -262,6 +268,10 @@ void AStronkieWorldBuilder::ClearBuilt()
 	InvisibleWalls = nullptr;
 	for (UStaticMeshComponent* C : AliveComps) if (C) C->DestroyComponent();
 	AliveComps.Reset();
+	for (UStaticMeshComponent* C : PackComps) if (C) C->DestroyComponent();
+	PackComps.Reset();
+	for (AActor* A : PackActors) if (A) A->Destroy();
+	PackActors.Reset(); GroupOfActor.Reset();
 	SwayBatches.Reset(); SwayOfBatch.Reset(); PulseMats.Reset(); AliveLights.Reset(); Waters.Reset(); Jets.Reset(); Zones.Reset();
 	CurrentSway = CurrentGlow = CurrentPulse = 0.f;
 	Parts = 0;
@@ -330,6 +340,151 @@ void AStronkieWorldBuilder::AddShape(EStronkieShape Shape, FVector Location, FVe
 			break;
 		}
 	}
+}
+
+// ======================================================================= asset packs
+
+UStaticMesh* AStronkieWorldBuilder::PackMesh(const TCHAR* Path)
+{
+	FString P(Path);
+	if (!P.Contains(TEXT("."))) P += TEXT(".") + FPaths::GetBaseFilename(P);
+	if (TObjectPtr<UStaticMesh>* Found = PackMeshes.Find(P)) return Found->Get();
+	if (MissingPack.Contains(P)) return nullptr;
+	UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, *P, nullptr, LOAD_NoWarn | LOAD_Quiet);
+	if (!M) { MissingPack.Add(P); UE_LOG(LogTemp, Warning, TEXT("Stronkie world: pack mesh not found (placeholder used): %s"), *P); return nullptr; }
+	PackMeshes.Add(P, M);
+	return M;
+}
+
+bool AStronkieWorldBuilder::HasMesh(const TCHAR* Path)
+{
+	return PackMesh(Path) != nullptr;
+}
+
+FVector AStronkieWorldBuilder::MeshSize(const TCHAR* Path)
+{
+	UStaticMesh* M = PackMesh(Path);
+	return M ? M->GetBoundingBox().GetSize() : FVector::ZeroVector;
+}
+
+UStaticMeshComponent* AStronkieWorldBuilder::AddPanel(const TCHAR* Path, const FVector& Bottom, float Width, float Height, float FaceYaw, bool bCollision)
+{
+	const FVector E = MeshSize(Path);
+	if (E.IsZero()) return nullptr;
+	// thin along X: it faces +X already; thin along Y: turn it a quarter
+	const bool bThinX = E.X < E.Y;
+	const float Yaw = bThinX ? FaceYaw : FaceYaw - 90.f;
+	return AddMesh(Path, Bottom, bThinX ? FVector(0.f, Width, Height) : FVector(Width, 0.f, Height), Yaw, bCollision, EFit::Uniform);
+}
+
+UStaticMeshComponent* AStronkieWorldBuilder::AddMesh(const TCHAR* Path, const FVector& Bottom, const FVector& Size, float Yaw, bool bCollision, EFit Fit, float Pitch, float Roll)
+{
+	UStaticMesh* M = PackMesh(Path);
+	if (!M) return nullptr;
+	const FBox B = M->GetBoundingBox();
+	const FVector Ext = B.GetSize().ComponentMax(FVector(1.f));
+	FVector S(1.f);
+	if (Fit == EFit::Native) S = FVector(Size.X > 0.f ? Size.X : 1.f);
+	else if (Fit == EFit::Height) S = FVector(Size.Z / Ext.Z);
+	else
+	{
+		float U = 1e9f;
+		for (int32 a = 0; a < 3; ++a) if (Size[a] > 0.f) U = FMath::Min(U, Size[a] / Ext[a]);
+		if (U > 1e8f) U = 1.f;
+		S = FVector(U);
+		if (Fit == EFit::Stretch) for (int32 a = 0; a < 3; ++a) if (Size[a] > 0.f) S[a] = Size[a] / Ext[a];
+	}
+	const FRotator R(Pitch, Yaw, Roll);
+	const FVector LocalFoot(B.GetCenter().X, B.GetCenter().Y, B.Min.Z);
+	const FVector Loc = Bottom - R.RotateVector(LocalFoot * S);
+	UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this, NAME_None, RF_Transient | RF_TextExportTransient);
+	C->SetupAttachment(RootComponent);
+	C->SetMobility(EComponentMobility::Movable);
+	C->SetStaticMesh(M);
+	C->SetCanEverAffectNavigation(false);
+	if (bCollision) { C->SetCollisionProfileName(TEXT("BlockAll")); C->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics); }
+	else { C->SetCollisionProfileName(TEXT("NoCollision")); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); }
+	C->RegisterComponent();
+	C->SetWorldTransform(FTransform(R, Loc, S));
+	RegisterInGroup(C);
+	PackComps.Add(C);
+	++Parts;
+	return C;
+}
+
+AActor* AStronkieWorldBuilder::AddBlueprint(const TCHAR* ClassPath, const FVector& Bottom, const FVector& Size, float Yaw)
+{
+	UWorld* W = GetWorld();
+	if (!W || !W->IsGameWorld()) return nullptr;   // the editor view shows the placeholder
+	FString P(ClassPath);
+	if (!P.EndsWith(TEXT("_C"))) P += TEXT(".") + FPaths::GetBaseFilename(P) + TEXT("_C");
+	UClass* Cls = LoadClass<AActor>(nullptr, *P, nullptr, LOAD_NoWarn | LOAD_Quiet);
+	if (!Cls) { UE_LOG(LogTemp, Warning, TEXT("Stronkie world: blueprint not found (placeholder used): %s"), *P); return nullptr; }
+	FActorSpawnParameters SP;
+	SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	AActor* A = W->SpawnActor<AActor>(Cls, FTransform(FRotator::ZeroRotator, Bottom), SP);
+	if (!A) return nullptr;
+	FVector O, E;
+	A->GetActorBounds(false, O, E, true);
+	const FVector Sz = (E * 2.f).ComponentMax(FVector(1.f));
+	float U = 1e9f;
+	for (int32 a = 0; a < 3; ++a) if (Size[a] > 0.f) U = FMath::Min(U, Size[a] / Sz[a]);
+	if (U < 1e8f) A->SetActorScale3D(A->GetActorScale3D() * U);
+	A->GetActorBounds(false, O, E, true);
+	A->AddActorWorldOffset(Bottom - FVector(O.X, O.Y, O.Z - E.Z));
+	// turn it around its own foot so that its front door (if it has one) faces Yaw
+	float DoorYaw = 0.f;
+	TArray<UStaticMeshComponent*> Comps;
+	A->GetComponents<UStaticMeshComponent>(Comps);
+	for (UStaticMeshComponent* SC : Comps)
+		if (SC && SC->GetStaticMesh() && SC->GetStaticMesh()->GetName().Contains(TEXT("door")))
+		{
+			const FVector D = SC->Bounds.Origin - Bottom;
+			if (D.SizeSquared2D() > 1.f) { DoorYaw = D.Rotation().Yaw; break; }
+		}
+	const FQuat Q = FRotator(0.f, Yaw - DoorYaw, 0.f).Quaternion();
+	A->SetActorLocationAndRotation(Bottom + Q.RotateVector(A->GetActorLocation() - Bottom), Q);
+	PackActors.Add(A);
+	GroupOfActor.Add(CurrentGroup);
+	return A;
+}
+
+int32 AStronkieWorldBuilder::AddTiled(const TCHAR* Path, const FVector& Center, const FVector& Size, float Yaw, bool bCollision)
+{
+	UStaticMesh* M = PackMesh(Path);
+	if (!M) return 0;
+	FVector Ext = M->GetBoundingBox().GetSize().ComponentMax(FVector(1.f));
+	// the mesh's thin side must follow the box's thin side
+	bool bTurn = false;
+	if ((Size.X < Size.Y) != (Ext.X < Ext.Y) && FMath::Abs(Size.X - Size.Y) > 1.f && FMath::Abs(Ext.X - Ext.Y) > 1.f) { bTurn = true; Swap(Ext.X, Ext.Y); }
+	const int32 NX = FMath::Clamp(FMath::RoundToInt(Size.X / Ext.X), 1, 30);
+	const int32 NY = FMath::Clamp(FMath::RoundToInt(Size.Y / Ext.Y), 1, 30);
+	const int32 NZ = FMath::Clamp(FMath::RoundToInt(Size.Z / Ext.Z), 1, 10);
+	const FVector Cell(Size.X / NX, Size.Y / NY, Size.Z / NZ);
+	const FRotator BoxRot(0.f, Yaw, 0.f);
+	int32 N = 0;
+	for (int32 i = 0; i < NX; ++i)
+		for (int32 j = 0; j < NY; ++j)
+			for (int32 k = 0; k < NZ && N < 600; ++k)
+			{
+				const FVector Local(-Size.X / 2 + Cell.X * (i + 0.5f), -Size.Y / 2 + Cell.Y * (j + 0.5f), -Size.Z / 2 + Cell.Z * k);
+				const FVector Foot = Center + BoxRot.RotateVector(Local);
+				const FVector CellMesh = bTurn ? FVector(Cell.Y, Cell.X, Cell.Z) : Cell;
+				if (AddMesh(Path, Foot, CellMesh, Yaw + (bTurn ? 90.f : 0.f), bCollision, EFit::Stretch)) ++N;
+			}
+	return N;
+}
+
+void AStronkieWorldBuilder::SnapSpotToGround(FName Name, float Above)
+{
+	FTransform* T = Spots.Find(Name);
+	UWorld* W = GetWorld();
+	if (!T || !W) return;
+	const FVector From = T->GetLocation() + FVector(0, 0, 3000.f), To = T->GetLocation() - FVector(0, 0, 3000.f);
+	FHitResult Hit;
+	FCollisionQueryParams Q(TEXT("StronkieSnap"), true);
+	if (W->LineTraceSingleByChannel(Hit, From, To, ECC_WorldStatic, Q))
+		T->SetLocation(Hit.ImpactPoint + FVector(0, 0, Above));
 }
 
 // ======================================================================= Alive System (world part)

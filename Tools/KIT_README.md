@@ -1,4 +1,4 @@
-# Stronkie Soft Unreal Kit (v1.5)
+# Stronkie Soft Unreal Kit (v1.6)
 
 The Unreal version of Mark's Godot PC Kit: everything a Stronkie Soft Unreal game needs, so it is
 never rebuilt. Unreal Engine **5.6** (5.5 works too), C++ with Blueprint access.
@@ -79,3 +79,14 @@ footsteps). In your world builder:
   `AddZoneBox("indoor" | "wood", centre, half size)` for rooms.
 Plush characters are alive by themselves; people in an adventure look at the player.
 Sounds: `Tools/sfx/make_ambience.py` (amb_*.wav, step_*.wav, bird_*.wav).
+
+## Asset packs (kit 1.6)
+Add a Fab pack to the project (Fab > Add to Project), then in your world builder:
+- `AddMesh(TEXT("/Game/Pack/Meshes/SM_Thing"), Foot, FVector(X, Y, Z), Yaw, bCollision, EFit::Uniform | Stretch | Height | Native)`
+  fits the mesh into the size of the placeholder it replaces (so nobody gets stuck).
+- `AddBlueprint(TEXT("/Game/Pack/blueprints/BP_House"), Foot, Size, DoorYaw)` - a whole house; its door faces DoorYaw.
+- `AddTiled(WallOrFloorMesh, BoxCentre, BoxSize, Yaw)` - modular walls and floors; `AddPanel(...)` - boards, shelves.
+- Every call returns nothing when the pack is missing: build the placeholder then. Keep packs out of a public repo.
+## Safe saves (kit 1.6)
+CONTINUE = the exact saved position. Mark places you must never start in with `AddZone("nospawn", ...)`, give the story a
+`"safe_spot"` (and optional `"safe_spots"` with conditions) + `"safe_spot_name"` for the DEV Unstuck. R3 / F9 held 3 s = unstuck.

@@ -271,11 +271,11 @@ dialogues = {
                       {'text': 'Then I\'ll help you find them. Whoever they are, wherever they are.', 'do': [
                           say('Lyra', 'You promise?'), P('Pilot\'s honour. And that\'s the strongest kind.'),
                           ['set', 'choice_help'], ['unset', 'choice_stay'], ['medal', 'ch1_end'],
-                          ['end', 'End of Chapter One.\n\nTo be continued in Chapter Two: The Star Shard.']]},
+                          ['end', 'End of Chapter One.\n\nTo be continued in Chapter Two: The Star Shard.', '2']]},
                       {'text': 'Whatever is out there... I\'ll stay right here with you. On Stronkie.', 'do': [
                           say('Lyra', 'Even if the stars call me away?'), P('Then they\'ll have to call louder.'),
                           ['set', 'choice_stay'], ['unset', 'choice_help'], ['medal', 'ch1_end'],
-                          ['end', 'End of Chapter One.\n\nTo be continued in Chapter Two: The Star Shard.']]}]}},
+                          ['end', 'End of Chapter One.\n\nTo be continued in Chapter Two: The Star Shard.', '2']]}]}},
     'zooma': {
         'start': {'goto': [{'if': ['met_zooma'], 'node': 'again'}],
                   'do': [say('Elder Zooma', 'Ah, the pilot from Earth. Welcome back to Stronkie, my boy. Mind the stack of books, it bites.'), ['set', 'met_zooma']], 'next': 'hub'},
@@ -361,6 +361,12 @@ dialogues = {
         'h10': {'do': [say('Travelling Gnome', 'Go dance! Why are you talking to a gnome?')]}},
 }
 
+# everything Chapter One leaves behind (for the DEV "start Chapter Two" cheats)
+CH1_DONE = [['set', f] for f in ('ship_open', 'got_water', 'got_chicken', 'knows_moonflower', 'knows_lore', 'crossed_gorge', 'got_crystal',
+                                 'got_little', 'made_starlit', 'moonflower_bloomed', 'pip_ran', 'met_lyra', 'met_zooma', 'dance_yes', 'shard_glow', 'chapter_done', 'got_watch')] + \
+           [['give', 'rubber_chicken'], ['give', 'little_crystal'], ['give', 'pocket_watch'], ['take', 'lucky_coin'], ['take', 'festival_ribbon'],
+            ['take', 'tow_rope'], ['take', 'bucket_water'], ['take', 'starlit_water'], ['take', 'sky_crystal']]
+
 story = {
     'title': 'World of Stronkie 2 - Chapter One: The Festival of Two Moons',
     'portraits': {'Pilot': 'WoS2/portraits/pilot.png', 'Lyra': 'WoS2/portraits/lyra.png', 'Pip': 'WoS2/portraits/pip.png', 'Bix': 'WoS2/portraits/bix.png',
@@ -375,7 +381,8 @@ story = {
     'hotspots': hotspots,
     'characters': characters,
     'dialogues': dialogues,
-    'groups': {'moonflower_closed': ['!moonflower_bloomed'], 'moonflower_open': ['moonflower_bloomed'], 'lantern_lights': ['night'],
+    'groups': {'gtg_soon': [], 'gtg_delayed': ['c2_never'], 'c2_bunting_high': ['c2_never'], 'lens_in_scope': ['c2_never'],
+               'moonflower_closed': ['!moonflower_bloomed'], 'moonflower_open': ['moonflower_bloomed'], 'lantern_lights': ['night'],
                'crystal_loose': ['!got_crystal'], 'crystal_little': ['!got_little'], 'pocket_watch': ['!got_watch'], 'kickstart_disk': ['!took_kickstart'],
                'brass_lamp': ['!took_lamp'], 'competition_pro': ['!took_joystick'], 'towel': ['!took_towel'], 'clover': ['!took_clover'], 'cherries': ['!took_cherries']},
     'areas': [
@@ -388,7 +395,10 @@ story = {
         {'name': 'Village Square', 'spot': 'square_c', 'radius': 4200, 'music': 'village.mod', 'night_music': 'moondance.mod'}],
     'dance': {'partner': 'lyra', 'music': 'moondance.mod',
               'lyrics': ['"Two moons rising..."', '"...one heart beating..."', '"...dance until the stars go home..."', '"Two moons rising, one heart beating..."', '"...dance until the stars go home."']},
+    'safe_spot': 'square_safe', 'safe_spot_name': 'Village Square',
     'cheats': [
+        {'name': 'Chapter Two: start (Chapter One done, promise A - help her)', 'do': CH1_DONE + [['set', 'choice_help'], ['unset', 'choice_stay'], ['chapter', '2']]},
+        {'name': 'Chapter Two: start (Chapter One done, promise B - stay)', 'do': CH1_DONE + [['set', 'choice_stay'], ['unset', 'choice_help'], ['chapter', '2']]},
         {'name': 'Chapter One: skip to the Moon Dance', 'do': [['set', 'ship_open'], ['set', 'got_water'], ['set', 'got_chicken'], ['set', 'knows_moonflower'], ['set', 'knows_lore'],
                                                               ['set', 'crossed_gorge'], ['set', 'got_crystal'], ['set', 'got_little'], ['set', 'made_starlit'], ['set', 'moonflower_bloomed'],
                                                               ['set', 'pip_ran'], ['set', 'met_lyra'], ['give', 'rubber_chicken'], ['give', 'little_crystal'], ['give', 'festival_ribbon'],
@@ -397,34 +407,35 @@ story = {
     ],
 }
 
-os.makedirs(os.path.dirname(OUT), exist_ok=True)
-json.dump(story, open(OUT, 'w', encoding='utf-8'), indent=1, ensure_ascii=False)
+if __name__ == '__main__':
+    os.makedirs(os.path.dirname(OUT), exist_ok=True)
+    json.dump(story, open(OUT, 'w', encoding='utf-8'), indent=1, ensure_ascii=False)
 
-# --- sanity check: every condition flag is set somewhere, every dialogue/node exists, items exist
-s = json.dumps(story)
-import re
-sets = set(re.findall(r'\["set", "([a-z_0-9]+)"', s)) | {'night'}
-conds = set()
-def walk(v):
-    if isinstance(v, dict):
-        for k, x in v.items():
-            if k == 'if':
-                for c in x: conds.add(c.lstrip('!'))
-            walk(x)
-    elif isinstance(v, list):
-        for x in v: walk(x)
-walk(story)
-missing = [c for c in conds if not c.startswith('has:') and c not in sets]
-items_used = set(re.findall(r'\["give", "([a-z_]+)"', s)) | {c[4:] for c in conds if c.startswith('has:')}
-print('flags never set:', missing)
-print('unknown items:', [i for i in items_used if i not in items])
-for d, nodes in dialogues.items():
-    for n, node in nodes.items():
-        for t in [node.get('next')] + [g.get('node') for g in node.get('goto', [])] + [c.get('next') for c in node.get('choices', [])]:
-            if t and t not in nodes: print('missing node', d, t)
-for a in re.findall(r'\["dialogue", "([a-z]+)"(?:, "([a-z0-9_]+)")?', s):
-    if a[0] not in dialogues: print('missing dialogue', a)
-    elif a[1] and a[1] not in dialogues[a[0]]: print('missing node', a)
-tribs = set(re.findall(r'"tribute": "([a-z_0-9]+)"', s)) | set(re.findall(r'\["tribute", "([a-z_0-9]+)"', s))
-print(len(tribs), 'tributes:', sorted(tribs))
-print('written', OUT)
+    # --- sanity check: every condition flag is set somewhere, every dialogue/node exists, items exist
+    s = json.dumps(story)
+    import re
+    sets = set(re.findall(r'\["set", "([a-z_0-9]+)"', s)) | {'night'}
+    conds = set()
+    def walk(v):
+        if isinstance(v, dict):
+            for k, x in v.items():
+                if k == 'if':
+                    for c in x: conds.add(c.lstrip('!'))
+                walk(x)
+        elif isinstance(v, list):
+            for x in v: walk(x)
+    walk(story)
+    missing = [c for c in conds if not c.startswith('has:') and c not in sets and c != 'c2_never' and not c.startswith('c2_') and not c.startswith('chapter')]
+    items_used = set(re.findall(r'\["give", "([a-z_]+)"', s)) | {c[4:] for c in conds if c.startswith('has:')}
+    print('flags never set:', missing)
+    print('unknown items:', [i for i in items_used if i not in items])
+    for d, nodes in dialogues.items():
+        for n, node in nodes.items():
+            for t in [node.get('next')] + [g.get('node') for g in node.get('goto', [])] + [c.get('next') for c in node.get('choices', [])]:
+                if t and t not in nodes: print('missing node', d, t)
+    for a in re.findall(r'\["dialogue", "([a-z]+)"(?:, "([a-z0-9_]+)")?', s):
+        if a[0] not in dialogues: print('missing dialogue', a)
+        elif a[1] and a[1] not in dialogues[a[0]]: print('missing node', a)
+    tribs = set(re.findall(r'"tribute": "([a-z_0-9]+)"', s)) | set(re.findall(r'\["tribute", "([a-z_0-9]+)"', s))
+    print(len(tribs), 'tributes:', sorted(tribs))
+    print('written', OUT)

@@ -54,6 +54,11 @@ struct FStronkieSaveData
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Save") TArray<FString> Inventory;
 	/** Adventure: where the player was (spot name) - CONTINUE starts there. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Save") FString StorySpot;
+	/** Adventure: the exact place the player was standing (safe ground), for CONTINUE. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Save") bool bHasPlayerPos = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Save") FVector PlayerPos = FVector::ZeroVector;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Save") float PlayerYaw = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Save") int32 PlayerChapter = 0;
 };
 
 UCLASS()

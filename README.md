@@ -5,8 +5,10 @@ Created By Mark Stronks, Stronkie Soft (c) 2026 - Unreal Engine 5.9 (5.5 and new
 This repo is two things:
 1. **The Stronkie Soft Unreal Kit** - the reusable base for every Unreal game (`Plugins/StronkieKit` + `Tools/`).
    What is in it: see `Tools/KIT_README.md`.
-2. **World of Stronkie 2** - the game, built on the kit. Version 0.4 = **Chapter One: The Festival of Two Moons**,
-   a 3D point-and-click adventure (story from the PC remake), with optional TRIBUTES (easter eggs) in every place.
+2. **World of Stronkie 2** - the game, built on the kit. Version 0.5 = **Chapter One: The Festival of Two Moons** and
+   **Chapter Two: The Star Shard**, a 3D point-and-click adventure (story from the PC remake), with optional TRIBUTES
+   (easter eggs) in every place. Uses the Fab packs FANTASTIC Village Pack, Stylised Dungeon Pack and Frostscape
+   (add them to the project with Fab > Add to Project; without them you see simple placeholder shapes).
 
 ## Test it (step by step)
 
@@ -28,7 +30,9 @@ This repo is two things:
 - **Right click**: look at it. Verbs bottom left (Walk to / Talk to / Look at / Use), inventory bottom right:
   click an item, then click a thing or person to use it there, or click another item to combine them.
 - Dialogue: click a choice (or 1-4 / arrows + Enter). Click / Space skips a line.
-- Q / E turn the camera. You cannot die and you cannot get stuck. Stuck anyway? Ask the travelling gnome in the garden.
+- Q / E turn the camera. You cannot die and you cannot get stuck: hold the right stick in (R3) or F9 for 3 seconds
+  to jump back to the last safe place, or DEV menu > "Unstuck".
+- Chapter Two starts by itself after Chapter One's end card (or DEV menu > "Chapter Two: start ..."). Stuck anyway? Ask the travelling gnome in the garden.
 - TRIBUTES: little easter eggs everywhere (my other games, LucasArts, Sierra, Zork, Amiga, C64...). Not needed to
   finish - count them on the MEDALS screen. DEV menu (CTRL+ALT+D): "List all tributes found", skip to the Moon Dance.
 
