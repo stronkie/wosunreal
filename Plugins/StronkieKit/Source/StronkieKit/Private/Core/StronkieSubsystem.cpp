@@ -77,6 +77,7 @@ void UStronkieSubsystem::StartWorld(UWorld* World)
 	UI->SetScreen(nullptr);
 	UI->SetHud(nullptr);
 	bAdventureCursor = false;
+	bAdventureFreeLook = false;
 	UI->FadeTo(0.f, 0.6f);
 	SaveData->bBlockRecords = bDevMode;
 	if (DevMenu->GameSpeed != 1.f) UGameplayStatics::SetGlobalTimeDilation(World, DevMenu->GameSpeed);
@@ -196,7 +197,7 @@ bool UStronkieSubsystem::IsTopWidget(const TSharedRef<SWidget>& Widget) const
 
 bool UStronkieSubsystem::WantsCursor() const
 {
-	return bAdventureCursor || (UI && UI->WantsCursor());
+	return (bAdventureCursor && !bAdventureFreeLook) || (UI && UI->WantsCursor());
 }
 
 void UStronkieSubsystem::ApplyOptions()

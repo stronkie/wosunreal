@@ -57,6 +57,13 @@
   meshes only (all houses show at the right size), TitleWorldClass setting (the title shows the game's own world),
   light haze instead of thick fog, warm sun. make_assets v2 makes the textured materials and marks the pack
   materials for instancing (OPEN_IN_UNREAL.bat runs it once).
+- 1.8 (2026-12-15) Free mouse look in adventures (no button needed, 360 degrees, a small aiming cross; TAB / middle
+  mouse button shows the pointer for verbs and items; 1-4 / mouse wheel pick the verb). Hills: GroundHeight + AddTerrain
+  (real ground with collision, painted grass / path / stones / rock / soil layers), bFollowGround puts everything on
+  the hills. Story: "enter" events per area, ["run", who, spot|@player, secs], ["drop", thing, who], doors you walk
+  through ("touch"), back to safety after a fall. Alive: butterflies with a body and hinged two-lobe wings that land
+  on flowers and never fly into the camera; chickens and rabbits that walk (legs, hops) and stop at fences.
+  Dusk sky option (bDuskSky).
 # World of Stronkie 2 - changelog
 - 0.4 (2026-12-15) Chapter One Adventure "The Festival of Two Moons": 3D point-and-click, coin game removed.
   Landing Meadow (STARRAVEN, red mushroom), Village Square (fountain, Old Well, Gobbo's stall, festival lanterns +
@@ -86,3 +93,11 @@
   no void. Crystal Cave of piled rocks with crystal prisms. Crystal Mountains: snow land to the horizon, real
   mountains, A-frame tent, ice cave of piled rocks. No cones, no purple sphere rows, nothing floating.
   Puzzles, spots, dialogue, saves, tributes, medals and DEV menu unchanged.
+- 0.5.2 (2026-12-15) Bug fix round. Mouse free look (first and third person). The White Rabbit is now an event: the
+  first time you come to the Village Square he hops up to you ("I'm late!"), drops the pocket watch (ping!) and runs
+  off behind a house for ever; only then can you pick the watch up. Yellow block gone (it was a butterfly too close to
+  the camera). Rolling hills 2-4 m, 10 houses on terraces of different heights, S-curved paths with stone steps.
+  The Gorge is a deep V with rock walls, a stream with wet stones at the bottom, a dark tunnel, a sagging zip line,
+  bucket and rope. Library: real door in the wall (walk through it), paintings and bookshelves flush on the walls,
+  purple tile floor. Bix's Workshop rebuilt clean. Moonflower Garden: real flowers (stem, leaves, petals) and
+  lavender growing out of brown soil. Real butterflies, walking chickens and rabbits. Dusk sky, lanterns lit.

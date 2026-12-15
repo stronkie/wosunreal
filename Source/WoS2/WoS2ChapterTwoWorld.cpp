@@ -34,7 +34,10 @@ void AWoS2ChapterOneWorld::SnapToFloor(FName SpotName, const FVector& XY, float 
 		if (W->LineTraceSingleByChannel(Up, FVector(XY.X, XY.Y, 30.f), FVector(XY.X, XY.Y, MaxZ), ECC_WorldStatic, Q)) From = Up.ImpactPoint.Z + 160.f;
 		if (W->LineTraceSingleByChannel(Down, FVector(XY.X, XY.Y, From), FVector(XY.X, XY.Y, 0.f), ECC_WorldStatic, Q)) Z = Down.ImpactPoint.Z;
 	}
+	const bool bOld = bFollowGround;
+	bFollowGround = false;   // Z is measured already
 	AddSpot(SpotName, FVector(XY.X, XY.Y, Z), XY.Z);   // XY.Z = facing
+	bFollowGround = bOld;
 }
 
 void AWoS2ChapterOneWorld::Footprints(const FVector& From, const FVector& To, float Size, int32 Count, bool bSki)
@@ -125,10 +128,10 @@ void AWoS2ChapterOneWorld::ChapterTwoVillage()
 	const FLinearColor DiskCol[3] = { FLinearColor(0.15f, 0.2f, 0.7f), FLinearColor(0.2f, 0.2f, 0.22f), FLinearColor(0.75f, 0.15f, 0.15f) };
 	for (int32 i = 0; i < 3; ++i)
 	{
-		AddBox(WS + FVector(690 + i * 22, 470, 4 + i * 3), FVector(36, 36, 3), DiskCol[i], FRotator(0, i * 25.f, 0), false);
-		AddBox(WS + FVector(690 + i * 22, 470, 6 + i * 3), FVector(16, 24, 2), FLinearColor(0.85f, 0.85f, 0.85f), FRotator(0, i * 25.f, 0), false);
+		AddBox(WS + FVector(690 + i * 14, 300, 88 + i * 3), FVector(36, 36, 3), DiskCol[i], FRotator(0, i * 25.f, 0), false);   // on top of the crate
+		AddBox(WS + FVector(690 + i * 14, 300, 90 + i * 3), FVector(16, 24, 2), FLinearColor(0.85f, 0.85f, 0.85f), FRotator(0, i * 25.f, 0), false);
 	}
-	Spot(TEXT("kickstart_junk"), WS.X + 700, WS.Y + 470, 30);
+	Spot(TEXT("kickstart_junk"), WS.X + 700, WS.Y + 300, 100);
 
 	// Chapter Two places in the village
 	Spot(TEXT("square_ch2_start"), -350, -1450, 0, 60);

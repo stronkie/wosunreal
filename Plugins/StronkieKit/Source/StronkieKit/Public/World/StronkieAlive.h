@@ -50,6 +50,9 @@ private:
 	void TickBirds(float Dt, const FVector& P, bool bShow);
 	void TickLeaves(float Dt, const FVector& P, float FeetZ, float LeafW, float SnowW);
 	void TickButterflies(float Dt, const FVector& P, float FeetZ, bool bShow);
+	void BuildAnimals();
+	void TickAnimals(float Dt, const FVector& P);
+	bool GroundZ(const FVector& At, float& OutZ) const;
 	void TickFireflies(float Dt, const FVector& P, float FeetZ, bool bShow);
 	void TickSound(float Dt, const FVector& P, bool bNight);
 
@@ -66,7 +69,8 @@ private:
 	UPROPERTY() TArray<TObjectPtr<USceneComponent>> Birds;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> BirdWings;      // 2 per bird
 	UPROPERTY() TArray<TObjectPtr<USceneComponent>> Flies;               // butterflies
-	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> FlyWings;       // 2 per butterfly
+	UPROPERTY() TArray<TObjectPtr<USceneComponent>> FlyWings;            // 2 wing hinges per butterfly
+	UPROPERTY() TArray<TObjectPtr<USceneComponent>> AnimalParts;         // chickens, rabbits (roots + moving parts)
 	UPROPERTY() TObjectPtr<AStronkieSky> Sky;
 
 	struct FCloud { FVector Base; TArray<FVector> Puffs; };
@@ -79,7 +83,18 @@ private:
 	FVector FlockFrom = FVector::ZeroVector, FlockDir = FVector::ForwardVector;
 	float FlockTime = -1.f, FlockDur = 15.f, NextFlock = 6.f;
 	int32 FlockSize = 0;
-	struct FFly { FVector Pos, Target; float Phase = 0.f, Retarget = 0.f; };
+	struct FFly { FVector Pos, Target; float Phase = 0.f, Retarget = 0.f, Sit = 0.f; bool bFlower = false; };
+	/** Little animals walking around the houses: 0 = chicken, 1 = rabbit. */
+	struct FAnimal
+	{
+		int32 Kind = 0;
+		USceneComponent* Root = nullptr; USceneComponent* Head = nullptr; USceneComponent* LegL = nullptr; USceneComponent* LegR = nullptr;
+		FVector Home = FVector::ZeroVector, Pos = FVector::ZeroVector, Target = FVector::ZeroVector;
+		float Yaw = 0.f, Wait = 0.f, Phase = 0.f, Peck = 0.f;
+		bool bWalking = false;
+	};
+	TArray<FAnimal> Animals;
+	bool bAnimalsBuilt = false;
 	TArray<FFly> FlyData, Firefly;
 	TMap<FString, int32> Loops;        // ambience name -> voice id
 	TMap<FString, float> LoopVol;

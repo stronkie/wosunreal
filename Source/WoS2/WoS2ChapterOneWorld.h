@@ -17,10 +17,11 @@ class WOS2_API AWoS2ChapterOneWorld : public AStronkieVillage
 
 public:
 	virtual void Build_Implementation() override;
+	/** Rolling hills (2-4 m), flat terraces for the square and every house, the V-shaped gorge. */
+	virtual float GroundHeight(float X, float Y) const override;
 
 private:
 	// the land
-	void Ground();
 	void Meadow();
 	void Square();
 	void Houses();
@@ -40,11 +41,18 @@ private:
 	void Fountain(const FVector& C, float Scale, bool bBig);
 	void Path(const TArray<FVector>& Points, float Width = 420.f);
 	void Mounds(const FVector& C, float Radius, int32 Count, bool bSnow = false);
+	void Terrain();
+	void Flower(const FVector& At, const FLinearColor& Petals, float Height, float Size, int32 Kind);
+	void FlowerPatch(const FVector& C, float Radius, int32 Count, int32 FSeed);
+	void Lavender(const FVector& At, int32 Stems, FRandomStream& R);
+	void Pad(const FVector& C, float Radius, float Level, float Blend = 900.f, float TiltY = 0.f) { Pads.Add({ C, Radius, Level, Blend, TiltY }); }
+	void Soil(const FVector& C, float RX, float RY) { SoilSpots.Add(FVector4(C.X, C.Y, RX, RY)); }
+	UStaticMeshComponent* FlushToWall(UStaticMeshComponent* M, const FVector& Inner, const FVector& IntoWall);
 	void ScatterPlants(const FVector& C, float Radius, int32 Count, int32 PSeed, float Density = 1.f, bool bSnow = false);
 	void ScatterTrees(const FVector& C, float Radius, int32 Clusters, int32 TSeed, bool bSnow = false);
 	void ScatterRocks(const FVector& C, float Radius, int32 Count, int32 RSeed, float MinSize, float MaxSize, bool bCollision = true);
 	void KeepClear(const FVector& C, float Radius) { Clear.Add(FVector4(C.X, C.Y, Radius, 0)); }
-	bool IsClear(const FVector& P, float Pad = 0.f) const;
+	bool IsClear(const FVector& P, float Margin = 0.f) const;
 	FVector Facing(const FVector& From, const FVector& To) const { return To - From; }
 	// Chapter Two (WoS2ChapterTwoWorld.cpp)
 	void ChapterTwoVillage();
@@ -57,6 +65,11 @@ private:
 	void SnapToFloor(FName Spot, const FVector& XY, float MaxZ);
 	void Spot(const TCHAR* Name, float X, float Y, float Z = 0.f, float Yaw = 0.f) { AddSpot(FName(Name), FVector(X, Y, Z), Yaw); KeepClear(FVector(X, Y, 0), 140.f); }
 
+	struct FPad { FVector C; float R, Level, Blend, TiltY; };
+	TArray<FPad> Pads;                      // flat terraces (square, houses, garden ...)
+	TArray<FVector4> SoilSpots;             // brown soil (flower beds, landing site): x, y, radius x, radius y
 	TArray<FVector4> Clear;                 // places nothing may be scattered on (x, y, radius)
-	TArray<TArray<FVector>> PathLines;     // the paths (nothing grows on them)
+	TArray<TArray<FVector>> PathLines;     // the paths, as smooth dense lines (nothing grows on them)
+	TArray<float> PathWidths;
+	void Layout();
 };

@@ -350,7 +350,7 @@ D = {
 groups = copy.deepcopy(ch1.story['groups'])
 groups.update({'gtg_soon': ['c2_never'], 'gtg_delayed': [], 'moonflower_open': [], 'moonflower_closed': ['c2_never'],
                'c2_bunting_high': ['!c2_got_bunting'], 'lens_on_beast': ['!c2_got_lens'], 'lens_in_scope': ['c2_lens_in'],
-               'temple_gate_closed': ['!c2_gate_open'], 'lantern_lights': ['night']})
+               'temple_gate_closed': ['!c2_gate_open'], 'lantern_lights': []})
 areas = [
     {'name': 'Lookout Tower', 'spot': 'tower_top', 'radius': 450, 'music': 'village.mod'},
     {'name': 'Museum of the Old Ones', 'spot': 'museum_c', 'radius': 850, 'music': 'temple.mod'},

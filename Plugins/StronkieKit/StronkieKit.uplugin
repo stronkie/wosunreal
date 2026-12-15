@@ -19,6 +19,7 @@
 	],
 	"Plugins": [
 		{ "Name": "WmfMedia", "Enabled": true },
-		{ "Name": "ElectraPlayer", "Enabled": true }
+		{ "Name": "ElectraPlayer", "Enabled": true },
+		{ "Name": "ProceduralMeshComponent", "Enabled": true }
 	]
 }

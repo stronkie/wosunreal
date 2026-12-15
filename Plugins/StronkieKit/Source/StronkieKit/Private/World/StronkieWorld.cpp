@@ -18,6 +18,8 @@
 #include "Components/WidgetComponent.h"
 #include "Engine/Texture2D.h"
 #include "Misc/Paths.h"
+#include "ProceduralMeshComponent.h"
+#include "Core/StronkieKitSettings.h"
 #include "ImageUtils.h"
 #include "Widgets/Images/SImage.h"
 #include "Widgets/Layout/SBorder.h"
@@ -80,10 +82,10 @@ void AStronkieSky::SetNight(bool bNight)
 	else
 	{
 		Sun->SetWorldRotation(DaySun);
-		Sun->SetIntensity(8.f);
-		Sun->SetLightColor(FLinearColor(1.f, 0.9f, 0.76f));
-		SkyLight->SetIntensity(1.2f);
-		Fog->SetFogDensity(0.0015f);
+		Sun->SetIntensity(DayIntensity);
+		Sun->SetLightColor(DayColor);
+		SkyLight->SetIntensity(DaySkyLight);
+		Fog->SetFogDensity(DayFog);
 	}
 	CaptureFrames = 2;
 }
@@ -91,6 +93,16 @@ void AStronkieSky::SetNight(bool bNight)
 void AStronkieSky::BeginPlay()
 {
 	Super::BeginPlay();
+	if (GetDefault<UStronkieKitSettings>()->bDuskSky)
+	{
+		// dusk: low warm sun, purple-pink sky, soft violet haze (the lanterns do the rest)
+		DayPitch = -9.f; DayIntensity = 4.5f; DaySkyLight = 0.85f; DayFog = 0.0028f;
+		DayColor = FLinearColor(1.f, 0.6f, 0.42f);
+		Fog->SetFogInscatteringColor(FLinearColor(0.42f, 0.3f, 0.5f));
+		Fog->SetFogHeightFalloff(0.12f);
+		DaySun.Pitch = DayPitch;
+		if (!bIsNight) SetNight(false);
+	}
 	CaptureFrames = 3;   // capture the sky for the ambient light once everything is there
 }
 
@@ -103,7 +115,7 @@ void AStronkieSky::Tick(float DeltaTime)
 	{
 		SunTime += DeltaTime;
 		DaySun.Yaw = 35.f + FMath::Fmod(SunTime * SunDriftPerMinute / 60.f, 360.f);
-		DaySun.Pitch = -42.f + 6.f * FMath::Sin(SunTime * 0.004f);
+		DaySun.Pitch = DayPitch + (DayPitch < -20.f ? 6.f : 1.5f) * FMath::Sin(SunTime * 0.004f);
 		Sun->SetWorldRotation(DaySun);
 	}
 }
@@ -183,8 +195,9 @@ bool AStronkieWorldBuilder::FindSpot(FName Name, FTransform& Out) const
 	return false;
 }
 
-UPointLightComponent* AStronkieWorldBuilder::AddPointLight(const FVector& Loc, const FLinearColor& Color, float Intensity, float Radius, int32 Kind)
+UPointLightComponent* AStronkieWorldBuilder::AddPointLight(const FVector& InLoc, const FLinearColor& Color, float Intensity, float Radius, int32 Kind)
 {
+	const FVector Loc = Lift(InLoc);
 	UPointLightComponent* L = NewObject<UPointLightComponent>(this, NAME_None, RF_Transient | RF_TextExportTransient);
 	L->SetupAttachment(RootComponent);
 	L->SetMobility(EComponentMobility::Movable);
@@ -206,8 +219,9 @@ UPointLightComponent* AStronkieWorldBuilder::AddPointLight(const FVector& Loc, c
 	return L;
 }
 
-void AStronkieWorldBuilder::AddPicture(const FVector& Loc, const FRotator& Rot, const FVector2D& Size, const FString& File)
+void AStronkieWorldBuilder::AddPicture(const FVector& InLoc, const FRotator& Rot, const FVector2D& Size, const FString& File)
 {
+	const FVector Loc = Lift(InLoc);
 	UTexture2D* Tex = FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir() / TEXT("StronkieData/Art") / File);
 	if (!Tex) { UE_LOG(LogTemp, Warning, TEXT("Picture not found: %s"), *File); return; }
 	KeepAlive.Add(Tex);
@@ -229,8 +243,9 @@ void AStronkieWorldBuilder::AddPicture(const FVector& Loc, const FRotator& Rot, 
 	Widgets.Add(W);
 }
 
-void AStronkieWorldBuilder::AddSign(const FVector& Loc, const FRotator& Rot, const FVector2D& Size, const FString& Text, const FLinearColor& TextColor, const FLinearColor& Back)
+void AStronkieWorldBuilder::AddSign(const FVector& InLoc, const FRotator& Rot, const FVector2D& Size, const FString& Text, const FLinearColor& TextColor, const FLinearColor& Back)
 {
+	const FVector Loc = Lift(InLoc);
 	TSharedPtr<FSlateBrush> Brush = MakeShared<FSlateBrush>();
 	Brushes.Add(Brush);
 	UWidgetComponent* W = NewObject<UWidgetComponent>(this, NAME_None, RF_Transient | RF_TextExportTransient);
@@ -272,6 +287,9 @@ void AStronkieWorldBuilder::ClearBuilt()
 	PackComps.Reset();
 	for (auto& Pair : PackBatches) if (Pair.Value) Pair.Value->DestroyComponent();
 	PackBatches.Reset();
+	for (UProceduralMeshComponent* T : Terrains) if (T) T->DestroyComponent();
+	Terrains.Reset();
+	FlowerPoints.Reset(); AnimalHomes.Reset();
 	for (AActor* A : PackActors) if (A) A->Destroy();
 	PackActors.Reset(); GroupOfActor.Reset();
 	SwayBatches.Reset(); SwayOfBatch.Reset(); PulseMats.Reset(); AliveLights.Reset(); Waters.Reset(); Jets.Reset(); Zones.Reset();
@@ -345,6 +363,7 @@ UInstancedStaticMeshComponent* AStronkieWorldBuilder::GetBatch(EStronkieShape Sh
 
 void AStronkieWorldBuilder::AddShape(EStronkieShape Shape, FVector Location, FVector Size, FRotator Rotation, FLinearColor Color, bool bCollision)
 {
+	Location = Lift(Location);
 	UInstancedStaticMeshComponent* ISM = GetBatch(Shape, Color, bCollision);
 	const FTransform T(Rotation, Location, Size / 100.f);
 	ISM->AddInstance(T, true);
@@ -397,6 +416,95 @@ UStaticMeshComponent* AStronkieWorldBuilder::AddPanel(const TCHAR* Path, const F
 	return AddMesh(Path, Bottom, bThinX ? FVector(0.f, Width, Height) : FVector(Width, 0.f, Height), Yaw, bCollision, EFit::Uniform);
 }
 
+UMaterialInterface* AStronkieWorldBuilder::TexturedMaterial(const FString& TexPath, float Tile, const FLinearColor& Tint)
+{
+	FString TP = TexPath;
+	if (!TP.IsEmpty() && !TP.Contains(TEXT("."))) TP += TEXT(".") + FPaths::GetBaseFilename(TP);
+	UTexture* Tex = TP.IsEmpty() ? nullptr : LoadObject<UTexture>(nullptr, *TP, nullptr, LOAD_NoWarn | LOAD_Quiet);
+	if (!WorldTexMaterial) WorldTexMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/StronkieKit/M_StronkieWorldTex.M_StronkieWorldTex"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create((Tex && WorldTexMaterial) ? WorldTexMaterial.Get() : BaseMaterial.Get(), this);
+	M->SetVectorParameterValue(TEXT("Color"), (Tex && WorldTexMaterial) ? Tint : Tint * FLinearColor(0.3f, 0.5f, 0.2f));
+	if (Tex && WorldTexMaterial) { M->SetTextureParameterValue(TEXT("Tex"), Tex); M->SetScalarParameterValue(TEXT("Tile"), Tile); }
+	return M;
+}
+
+void AStronkieWorldBuilder::AddTerrain(const FVector2D& Min, const FVector2D& Max, float Step, const TArray<FStronkieTerrainLayer>& Layers,
+	TFunctionRef<int32(const FVector& Center, const FVector& Normal)> Classify)
+{
+	if (Layers.Num() == 0 || Step < 10.f) return;
+	const int32 NX = FMath::CeilToInt((Max.X - Min.X) / Step), NY = FMath::CeilToInt((Max.Y - Min.Y) / Step);
+	const int32 W = NX + 1;
+	TArray<FVector> Pos, Nrm;
+	Pos.SetNum(W * (NY + 1)); Nrm.SetNum(W * (NY + 1));
+	const float E = Step * 0.5f;
+	for (int32 j = 0; j <= NY; ++j)
+		for (int32 i = 0; i <= NX; ++i)
+		{
+			const float X = FMath::Min(Min.X + i * Step, Max.X), Y = FMath::Min(Min.Y + j * Step, Max.Y);
+			Pos[j * W + i] = FVector(X, Y, GroundHeight(X, Y));
+			const float DX = (GroundHeight(X + E, Y) - GroundHeight(X - E, Y)) / (2.f * E);
+			const float DY = (GroundHeight(X, Y + E) - GroundHeight(X, Y - E)) / (2.f * E);
+			Nrm[j * W + i] = FVector(-DX, -DY, 1.f).GetSafeNormal();
+		}
+	struct FSec { TArray<FVector> V, N; TArray<FVector2D> UV; TArray<int32> T; TMap<int32, int32> Map; };
+	TArray<FSec> Secs; Secs.SetNum(Layers.Num());
+	auto Idx = [&Pos, &Nrm](FSec& S, int32 G) -> int32
+	{
+		if (const int32* F = S.Map.Find(G)) return *F;
+		const int32 N = S.V.Add(Pos[G]);
+		S.N.Add(Nrm[G]);
+		S.UV.Add(FVector2D(Pos[G].X / 400.f, Pos[G].Y / 400.f));
+		S.Map.Add(G, N);
+		return N;
+	};
+	for (int32 j = 0; j < NY; ++j)
+		for (int32 i = 0; i < NX; ++i)
+		{
+			const int32 A = j * W + i, B = A + 1, C = A + W, D = C + 1;   // B: +X, C: +Y
+			const FVector Ctr = (Pos[A] + Pos[B] + Pos[C] + Pos[D]) * 0.25f;
+			const FVector Nm = (Nrm[A] + Nrm[B] + Nrm[C] + Nrm[D]).GetSafeNormal();
+			FSec& S = Secs[FMath::Clamp(Classify(Ctr, Nm), 0, Secs.Num() - 1)];
+			// Unreal draws the side where the corners go clockwise: (A, C, B) and (B, C, D) face up
+			const int32 a = Idx(S, A), b = Idx(S, B), c = Idx(S, C), d = Idx(S, D);
+			S.T.Append({ a, c, b, b, c, d });
+		}
+	UProceduralMeshComponent* PM = NewObject<UProceduralMeshComponent>(this, NAME_None, RF_Transient | RF_TextExportTransient);
+	PM->SetupAttachment(RootComponent);
+	PM->SetMobility(EComponentMobility::Movable);
+	PM->bUseAsyncCooking = false;
+	PM->SetCollisionProfileName(TEXT("BlockAll"));
+	PM->SetCanEverAffectNavigation(false);
+	PM->RegisterComponent();
+	PM->SetWorldTransform(FTransform::Identity);
+	const TArray<FLinearColor> NoColors;
+	const TArray<FProcMeshTangent> NoTangents;
+	for (int32 s = 0; s < Secs.Num(); ++s)
+	{
+		if (Secs[s].T.Num() == 0) continue;
+		PM->CreateMeshSection_LinearColor(s, Secs[s].V, Secs[s].T, Secs[s].N, Secs[s].UV, NoColors, NoTangents, true);
+		PM->SetMaterial(s, TexturedMaterial(Layers[s].Texture, Layers[s].Tile, Layers[s].Tint));
+	}
+	PM->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+	Terrains.Add(PM);
+	Parts += Pos.Num() / 50;
+}
+
+void AStronkieWorldBuilder::MoveGroup(FName Group, const FVector& NewBottom)
+{
+	FBox Box(ForceInit);
+	TArray<USceneComponent*> Comps;
+	for (int32 i = 0; i < GroupComps.Num(); ++i)
+		if (GroupOfComp.IsValidIndex(i) && GroupOfComp[i] == Group && GroupComps[i])
+		{
+			Comps.Add(GroupComps[i]);
+			if (UPrimitiveComponent* P = Cast<UPrimitiveComponent>(GroupComps[i])) Box += P->Bounds.GetBox();
+			else Box += GroupComps[i]->GetComponentLocation();
+		}
+	if (Comps.Num() == 0 || !Box.IsValid) return;
+	const FVector Delta = NewBottom - FVector(Box.GetCenter().X, Box.GetCenter().Y, Box.Min.Z);
+	for (USceneComponent* C : Comps) C->SetWorldLocation(C->GetComponentLocation() + Delta);
+}
+
 bool AStronkieWorldBuilder::FitTransform(UStaticMesh* M, const FVector& Bottom, const FVector& Size, float Yaw, EFit Fit, float Pitch, float Roll, FTransform& Out) const
 {
 	const FBox B = M->GetBoundingBox();
@@ -418,8 +526,9 @@ bool AStronkieWorldBuilder::FitTransform(UStaticMesh* M, const FVector& Bottom, 
 	return true;
 }
 
-bool AStronkieWorldBuilder::AddMeshI(const TCHAR* Path, const FVector& Bottom, const FVector& Size, float Yaw, bool bCollision, EFit Fit, float Pitch, float Roll)
+bool AStronkieWorldBuilder::AddMeshI(const TCHAR* Path, const FVector& InBottom, const FVector& Size, float Yaw, bool bCollision, EFit Fit, float Pitch, float Roll)
 {
+	const FVector Bottom = Lift(InBottom);
 	UStaticMesh* M = PackMesh(Path);
 	if (!M) return false;
 	const FString Key = FString::Printf(TEXT("%s_%d_%s"), Path, bCollision ? 1 : 0, *CurrentGroup.ToString());
@@ -469,8 +578,9 @@ void AStronkieWorldBuilder::AddPath(const TArray<FVector>& Points, float Width, 
 	}
 }
 
-UStaticMeshComponent* AStronkieWorldBuilder::AddMesh(const TCHAR* Path, const FVector& Bottom, const FVector& Size, float Yaw, bool bCollision, EFit Fit, float Pitch, float Roll)
+UStaticMeshComponent* AStronkieWorldBuilder::AddMesh(const TCHAR* Path, const FVector& InBottom, const FVector& Size, float Yaw, bool bCollision, EFit Fit, float Pitch, float Roll)
 {
+	const FVector Bottom = Lift(InBottom);
 	UStaticMesh* M = PackMesh(Path);
 	if (!M) return nullptr;
 	const FBox B = M->GetBoundingBox();
@@ -504,8 +614,9 @@ UStaticMeshComponent* AStronkieWorldBuilder::AddMesh(const TCHAR* Path, const FV
 	return C;
 }
 
-AActor* AStronkieWorldBuilder::AddBlueprint(const TCHAR* ClassPath, const FVector& Bottom, const FVector& Size, float Yaw)
+AActor* AStronkieWorldBuilder::AddBlueprint(const TCHAR* ClassPath, const FVector& InBottom, const FVector& Size, float Yaw)
 {
+	const FVector Bottom = Lift(InBottom);
 	UWorld* W = GetWorld();
 	if (!W || !W->IsGameWorld()) return nullptr;   // the editor view shows the placeholder
 	FString P(ClassPath);
@@ -591,8 +702,9 @@ void AStronkieWorldBuilder::SnapSpotToGround(FName Name, float Above)
 
 // ======================================================================= Alive System (world part)
 
-void AStronkieWorldBuilder::AddWater(const FVector& Loc, float Diameter, const FLinearColor& Color, float Depth)
+void AStronkieWorldBuilder::AddWater(const FVector& InLoc, float Diameter, const FLinearColor& Color, float Depth)
 {
+	const FVector Loc = Lift(InLoc);
 	UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this, NAME_None, RF_Transient | RF_TextExportTransient);
 	C->SetupAttachment(RootComponent);
 	C->SetMobility(EComponentMobility::Movable);
@@ -613,8 +725,10 @@ void AStronkieWorldBuilder::AddWater(const FVector& Loc, float Diameter, const F
 	++Parts;
 }
 
-void AStronkieWorldBuilder::AddFountainJet(const FVector& Spout, float PoolRadius, float PoolZ, const FLinearColor& Color)
+void AStronkieWorldBuilder::AddFountainJet(const FVector& InSpout, float PoolRadius, float InPoolZ, const FLinearColor& Color)
 {
+	const FVector Spout = Lift(InSpout);
+	const float PoolZ = InPoolZ + (Spout.Z - InSpout.Z);
 	UInstancedStaticMeshComponent* D = NewObject<UInstancedStaticMeshComponent>(this, NAME_None, RF_Transient | RF_TextExportTransient);
 	D->SetupAttachment(RootComponent);
 	D->SetMobility(EComponentMobility::Movable);
@@ -631,14 +745,16 @@ void AStronkieWorldBuilder::AddFountainJet(const FVector& Spout, float PoolRadiu
 	Jets.Add(J);
 }
 
-void AStronkieWorldBuilder::AddZone(FName Kind, const FVector& Center, float Radius, float Height)
+void AStronkieWorldBuilder::AddZone(FName Kind, const FVector& InCenter, float Radius, float Height)
 {
+	const FVector Center = Lift(InCenter);
 	FStronkieZone Z; Z.Kind = Kind; Z.Center = Center; Z.Extent = FVector(Radius, 0.f, Height); Z.bBox = false;
 	Zones.Add(Z);
 }
 
-void AStronkieWorldBuilder::AddZoneBox(FName Kind, const FVector& Center, const FVector& HalfSize)
+void AStronkieWorldBuilder::AddZoneBox(FName Kind, const FVector& InCenter, const FVector& HalfSize)
 {
+	const FVector Center = Lift(InCenter);
 	FStronkieZone Z; Z.Kind = Kind; Z.Center = Center; Z.Extent = HalfSize; Z.bBox = true;
 	Zones.Add(Z);
 }
@@ -769,6 +885,7 @@ void AStronkieWorldBuilder::Tick(float DeltaTime)
 
 void AStronkieWorldBuilder::AddInvisibleWall(FVector Location, FVector Size, FRotator Rotation)
 {
+	Location = Lift(Location);
 	if (!InvisibleWalls)
 	{
 		InvisibleWalls = NewObject<UInstancedStaticMeshComponent>(this, NAME_None, RF_Transient | RF_TextExportTransient);

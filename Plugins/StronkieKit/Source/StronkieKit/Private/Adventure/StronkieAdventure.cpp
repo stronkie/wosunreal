@@ -920,6 +920,8 @@ void AStronkieAdventureGameMode::SpawnStoryActors()
 		H->Setup(P.Key, JField(D, TEXT("name")), (float)R, (float)CR);
 		const FString Stand = JField(D, TEXT("stand"));
 		if (!Stand.IsEmpty() && Scene->FindSpot(FName(*Stand), T)) { H->bHasStand = true; H->StandAt = T.GetLocation(); }
+		double Touch = 0.0;
+		if (D->TryGetNumberField(TEXT("touch"), Touch) && Touch > 0.0) TouchDist.Add(P.Key, (float)Touch);
 		Hotspots.Add(P.Key, H);
 	}
 	if (UStronkieSubsystem* K = Kit()) K->GetSave()->SetProgress(TEXT("tributes_total"), TributeIds.Num(), false);
@@ -1028,12 +1030,38 @@ void AStronkieAdventureGameMode::Tick(float DeltaSeconds)
 			Ch->SetActorRotation(FRotator(0.f, FMath::FixedTurn(R.Yaw, Want, 110.f * Dt), 0.f));
 		}
 
-	// --- mouse: hover, click
+	// --- mouse: free look (aim with the middle of the screen) or the pointer (TAB / middle mouse button)
 	APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0);
+	if (In->WasPressed(EKeys::Tab) || In->WasPressed(EKeys::MiddleMouseButton)) bPointerMode = !bPointerMode;
+	const bool bFree = !bPointerMode && Wait != EWait::Choice && Wait != EWait::Card;
+	if (UStronkieSubsystem* KF = Kit()) KF->bAdventureFreeLook = bFree;
+	if (bFree && PC && !IsBusy())
+	{
+		// verbs without the pointer: 1 - 4 or the mouse wheel
+		static const EVerb Verbs[4] = { EVerb::Walk, EVerb::Talk, EVerb::Look, EVerb::Use };
+		static const FKey VK[4] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four };
+		for (int32 i = 0; i < 4; ++i) if (In->WasPressed(VK[i])) { Verb = Verbs[i]; SelectedItem.Reset(); }
+		const int32 Cur = (int32)Verb;
+		if (PC->WasInputKeyJustPressed(EKeys::MouseScrollDown)) { Verb = Verbs[(Cur + 1) % 4]; SelectedItem.Reset(); }
+		if (PC->WasInputKeyJustPressed(EKeys::MouseScrollUp)) { Verb = Verbs[(Cur + 3) % 4]; SelectedItem.Reset(); }
+	}
 	HoverText.Reset();
 	AStronkieHotspot* Hover = nullptr;
 	FHitResult Hit;
-	const bool bHit = PC && PC->GetHitResultUnderCursor(ECC_Visibility, false, Hit);
+	bool bHit = false;
+	if (PC && bFree)
+	{
+		int32 VX = 0, VY = 0;
+		PC->GetViewportSize(VX, VY);
+		FVector WL, WD;
+		if (VX > 0 && PC->DeprojectScreenPositionToWorld(VX * 0.5f, VY * 0.5f, WL, WD))
+		{
+			FCollisionQueryParams Q(TEXT("AdventureAim"), false);
+			if (P) Q.AddIgnoredActor(P);
+			bHit = GetWorld()->LineTraceSingleByChannel(Hit, WL, WL + WD * 20000.f, ECC_Visibility, Q);
+		}
+	}
+	else if (PC) bHit = PC->GetHitResultUnderCursor(ECC_Visibility, false, Hit);
 	if (bHit) Hover = HotspotFromActor(Hit.GetActor());
 	if (Hover) HoverText = Hover->DisplayName;
 
@@ -1085,6 +1113,23 @@ void AStronkieAdventureGameMode::Tick(float DeltaSeconds)
 			if (Best) Interact(Best->Id, SelectedItem.IsEmpty() ? EVerb::Walk : EVerb::Use, SelectedItem);
 		}
 	}
+	// doors you simply walk through (library, workshop)
+	if (P && !IsBusy())
+		for (const auto& TD : TouchDist)
+		{
+			AStronkieHotspot* H = Hotspots.FindRef(TD.Key);
+			if (!H || !H->bActive) continue;
+			const float D = FVector::Dist2D(H->GetActorLocation(), P->GetActorLocation());
+			if (D > TD.Value + 120.f) TouchArmed.Add(TD.Key);
+			else if (D < TD.Value && TouchArmed.Contains(TD.Key))
+			{
+				TouchArmed.Remove(TD.Key);
+				DoInteraction(TD.Key, EVerb::Use, FString());
+				break;
+			}
+		}
+	// fell somewhere deep (the gorge): back to the last safe place
+	if (P && Wait != EWait::Fly && P->GetActorLocation().Z < -1000.f && P->GetActorLocation().Y > -30000.f) Unstuck(false);
 	SayAge += Dt;
 	SayChars += Dt * 55.f;
 	UpdateArea(Dt);
@@ -1118,6 +1163,9 @@ void AStronkieAdventureGameMode::UpdateArea(float Dt)
 				if (Music.IsEmpty()) Music = JField(A, TEXT("music"));
 				if (!Music.IsEmpty() && Wait != EWait::Dance) K->GetAudio()->PlayMusic(Music, true, 1.5f);
 			}
+			// story events when you come into a place ("enter": rules, e.g. the White Rabbit runs past once)
+			const TSharedPtr<FJsonValue> Enter = A->TryGetField(TEXT("enter"));
+			if (Enter.IsValid() && Wait != EWait::Fly) RunRules(Enter, FString());
 		}
 		return;
 	}
@@ -1270,6 +1318,7 @@ void AStronkieAdventureGameMode::ClickItem(const FString& Item, bool bRight)
 	if (!SelectedItem.IsEmpty()) { const FString First = SelectedItem; SelectedItem.Reset(); Verb = EVerb::Walk; Combine(First, Item); return; }
 	SelectedItem = Item;
 	Verb = EVerb::Use;
+	bPointerMode = false;   // aim at what to use it on
 }
 
 // ======================================================================= the action queue
@@ -1285,8 +1334,36 @@ void AStronkieAdventureGameMode::RunActions(const TArray<TSharedPtr<FJsonValue>>
 	Enqueue(Actions);
 }
 
+bool AStronkieAdventureGameMode::TraceGround(const FVector& At, float& OutZ) const
+{
+	FHitResult Hit;
+	FCollisionObjectQueryParams Obj(ECC_WorldStatic);
+	FCollisionQueryParams Q(TEXT("AdventureGround"), false);
+	if (!GetWorld()->LineTraceSingleByObjectType(Hit, At + FVector(0, 0, 400.f), At - FVector(0, 0, 1200.f), Obj, Q)) return false;
+	OutZ = Hit.ImpactPoint.Z;
+	return true;
+}
+
+void AStronkieAdventureGameMode::StepRun(float Dt)
+{
+	AActor* Who = RunActor.Get();
+	if (!Who) { Wait = EWait::None; return; }
+	RunT += Dt / RunDur;
+	const float T = FMath::Min(RunT, 1.f);
+	FVector Pos = FMath::Lerp(RunFrom, RunTo, T);
+	float Z = Pos.Z;
+	if (TraceGround(Pos, Z)) Pos.Z = Z;
+	Pos.Z += FMath::Abs(FMath::Sin(RunT * RunDur * 13.f)) * 20.f * (1.f - T * T);   // nervous hops
+	const FVector D = RunTo - RunFrom;
+	const float Yaw = D.SizeSquared2D() > 1.f ? D.Rotation().Yaw : Who->GetActorRotation().Yaw;
+	Who->SetActorLocationAndRotation(Pos, FRotator(0.f, Yaw, 0.f));
+	if (AStronkiePlush* PL = Cast<AStronkiePlush>(Who)) PL->SetHomeYaw(Yaw);
+	if (RunT >= 1.f) Wait = EWait::None;
+}
+
 void AStronkieAdventureGameMode::StepQueue(float Dt)
 {
+	if (Wait == EWait::Run) { StepRun(Dt); if (Wait == EWait::Run) return; }
 	// waits
 	if (Wait == EWait::Time || Wait == EWait::Walk)
 	{
@@ -1441,6 +1518,38 @@ bool AStronkieAdventureGameMode::Exec(const TArray<TSharedPtr<FJsonValue>>& A)
 		Travel(A1, true);
 		WaitTime = 0.9f; Wait = EWait::Time;
 		return true;
+	}
+	if (Op == TEXT("run"))
+	{
+		// a character runs (hops) to a spot or right in front of the player, then the story goes on
+		AActor* Who = NpcActor(A1);
+		if (!Who) return false;
+		FTransform T;
+		FVector To;
+		if (A2 == TEXT("@player") && Player())
+		{
+			const FVector Pl = Player()->GetActorLocation();
+			FVector Dir = (Who->GetActorLocation() - Pl).GetSafeNormal2D();
+			if (Dir.IsNearlyZero()) Dir = Player()->GetActorForwardVector();
+			To = Pl + Dir * 210.f;
+		}
+		else if (Scene && Scene->FindSpot(FName(*A2), T)) To = T.GetLocation();
+		else return false;
+		RunActor = Who; RunFrom = Who->GetActorLocation(); RunTo = To; RunT = 0.f;
+		RunDur = A.IsValidIndex(3) ? FMath::Max(0.2f, FCString::Atof(*JStr(A[3]))) : 1.5f;
+		Wait = EWait::Run;
+		return true;
+	}
+	if (Op == TEXT("drop"))
+	{
+		// ["drop", thing, who]: the story group + hotspot "thing" falls on the ground in front of "who"
+		AActor* Who = NpcActor(A2);
+		FVector At = Who ? Who->GetActorLocation() + Who->GetActorForwardVector() * 45.f : (Player() ? Player()->GetActorLocation() : FVector::ZeroVector);
+		float Z = At.Z;
+		if (TraceGround(At, Z)) At.Z = Z;
+		if (Scene) Scene->MoveGroup(FName(*A1), At + FVector(0, 0, 1.f));
+		if (AStronkieHotspot* H = Hotspots.FindRef(A1)) H->SetActorLocation(At + FVector(0, 0, 30.f));
+		return false;
 	}
 	if (Op == TEXT("walk"))
 	{
@@ -1772,7 +1881,7 @@ void AStronkieAdventureGameMode::BuildHud()
 			.Padding(FMargin(14, 6)).HAlign(HAlign_Center)
 			.OnMouseButtonDown_Lambda([Self, V](const FGeometry&, const FPointerEvent&)
 			{
-				if (Self.IsValid() && !Self->IsBusy()) { Self->Verb = V; Self->SelectedItem.Reset(); if (UStronkieSubsystem* KK = Self->Kit()) KK->GetAudio()->PlaySfx(TEXT("menu_move"), 0.5f); }
+				if (Self.IsValid() && !Self->IsBusy()) { Self->Verb = V; Self->SelectedItem.Reset(); Self->bPointerMode = false; if (UStronkieSubsystem* KK = Self->Kit()) KK->GetAudio()->PlaySfx(TEXT("menu_move"), 0.5f); }
 				return FReply::Handled();
 			})
 			[SNew(STextBlock).Text(FText::FromString(Label)).Font(StronkieStyle::Font(16)).ColorAndOpacity(FLinearColor(0.95f, 0.93f, 1.f))];
@@ -1780,6 +1889,18 @@ void AStronkieAdventureGameMode::BuildHud()
 
 	TSharedRef<SWidget> Hud = SNew(SOverlay)
 		// --- where you are
+		// --- free look: a small aiming dot in the middle (gold when it is on something you can use)
+		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
+		[
+			SNew(STextBlock).Text(FText::FromString(TEXT("+"))).Font(StronkieStyle::Font(22))
+			.ShadowOffset(FVector2D(1, 1)).ShadowColorAndOpacity(FLinearColor(0, 0, 0, 0.8f))
+			.ColorAndOpacity_Lambda([Self]() { return FSlateColor(Self.IsValid() && !Self->HoverText.IsEmpty() ? FLinearColor(1.f, 0.8f, 0.25f) : FLinearColor(1.f, 1.f, 1.f, 0.75f)); })
+			.Visibility_Lambda([Self]()
+			{
+				UStronkieSubsystem* KK = Self.IsValid() ? Self->Kit() : nullptr;
+				return KK && KK->bAdventureFreeLook && Self->Wait != EWait::Card ? EVisibility::HitTestInvisible : EVisibility::Collapsed;
+			})
+		]
 		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top).Padding(0, 24, 0, 0)
 		[
 			SNew(STextBlock).Font(StronkieStyle::Font(30)).ShadowOffset(FVector2D(2, 2)).ShadowColorAndOpacity(FLinearColor(0, 0, 0, 0.9f))
@@ -1876,7 +1997,7 @@ void AStronkieAdventureGameMode::BuildHud()
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 					[
 						SNew(STextBlock).Font(StronkieStyle::Font(12, false)).ColorAndOpacity(FLinearColor(0.6f, 0.6f, 0.75f))
-						.Text(LOCTEXT("AdvHelp", "LEFT CLICK: walk / do\nRIGHT CLICK: look at\nQ / E: turn camera\nESC: menu"))
+						.Text(LOCTEXT("AdvHelp", "MOUSE: look around\nLEFT CLICK: walk / do\nRIGHT CLICK: look at\n1-4 / WHEEL: verb\nTAB: mouse pointer\nV: camera   ESC: menu"))
 					]
 				]
 			]

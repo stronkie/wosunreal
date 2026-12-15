@@ -170,7 +170,7 @@ protected:
 
 private:
 	enum class EVerb : uint8 { Walk, Talk, Look, Use };
-	enum class EWait : uint8 { None, Say, Time, Choice, Card, Walk, Dance, Fly };
+	enum class EWait : uint8 { None, Say, Time, Choice, Card, Walk, Dance, Fly, Run };
 	struct FChoice { FString Text; TSharedPtr<FJsonObject> Obj; FString Dlg; FString Key; };
 
 	bool LoadStory();
@@ -212,6 +212,8 @@ private:
 	void ListTributes();
 	void ApplyLooks();
 	void StepFly(float Dt);
+	void StepRun(float Dt);
+	bool TraceGround(const FVector& At, float& OutZ) const;
 	void GoToChapter(int32 N);
 	/** Safe spawn: is there room for the player here (nothing solid, not in a "nospawn" zone like a fountain)? */
 	bool IsSafeSpot(const FVector& FeetOrCenter, FVector& OutCenter) const;
@@ -246,6 +248,15 @@ private:
 	FString SelectedItem, HoverText;
 	FString AreaName; float AreaShow = 0.f, AreaCheck = 0.f;
 	FString AreaMusic;
+	// mouse: free look (default) or the pointer (TAB / middle mouse button) for the verbs and the items
+	bool bPointerMode = false;
+	// doors you walk through: hotspot id -> distance ("touch" in the story); armed once you were away from it
+	TMap<FString, float> TouchDist;
+	TSet<FString> TouchArmed;
+	// a character running somewhere (the White Rabbit): ["run", who, spot or "@player", seconds]
+	TWeakObjectPtr<AActor> RunActor;
+	FVector RunFrom = FVector::ZeroVector, RunTo = FVector::ZeroVector;
+	float RunT = 0.f, RunDur = 1.f;
 	bool bStartIntro = false;
 	TSharedPtr<SHorizontalBox> InvBox;
 	TSharedPtr<SVerticalBox> ChoiceBox;

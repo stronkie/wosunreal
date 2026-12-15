@@ -196,7 +196,7 @@ void UStronkieInput::Update(APlayerController* PC, float DeltaTime)
 	State.bAction = Pressed(EKeys::RightMouseButton) || Pressed(EKeys::E) || Pressed(EKeys::Gamepad_FaceButton_Left) || JoyPressed(2);
 	State.bFire = Pressed(EKeys::LeftMouseButton) || Pressed(EKeys::Gamepad_RightTrigger);
 	State.bPause = Pressed(EKeys::Escape) || Pressed(EKeys::P) || Pressed(EKeys::Gamepad_Special_Right) || JoyPressed(8);
-	State.bCamera = Pressed(EKeys::V) || Pressed(EKeys::Gamepad_RightThumbstick) || Pressed(EKeys::Tab);
+	State.bCamera = Pressed(EKeys::V) || Pressed(EKeys::Gamepad_RightThumbstick);
 	State.bConfirm = Pressed(EKeys::Enter) || Pressed(EKeys::SpaceBar) || Pressed(EKeys::Gamepad_FaceButton_Bottom) || JoyPressed(1);
 	State.bBack = Pressed(EKeys::Escape) || Pressed(EKeys::BackSpace) || Pressed(EKeys::Gamepad_FaceButton_Right) || JoyPressed(2);
 

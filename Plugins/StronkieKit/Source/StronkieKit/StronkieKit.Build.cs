@@ -11,7 +11,7 @@ public class StronkieKit : ModuleRules
 		PublicDependencyModuleNames.AddRange(new string[]
 		{
 			"Core", "CoreUObject", "Engine", "InputCore", "Slate", "SlateCore", "UMG",
-			"DeveloperSettings", "EngineSettings", "MediaAssets", "AudioMixer", "Json", "JsonUtilities"
+			"DeveloperSettings", "EngineSettings", "MediaAssets", "AudioMixer", "Json", "JsonUtilities", "ProceduralMeshComponent"
 		});
 		PrivateDependencyModuleNames.AddRange(new string[] { "ImageWrapper", "ApplicationCore", "RenderCore", "RHI" });
 

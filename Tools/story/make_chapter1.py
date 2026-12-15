@@ -85,7 +85,7 @@ hotspots = [
                        P('GHOST ZAPPERS: no ghost too big, no fee too small.'),
                        P('Darts tournament tonight. Bring your own darts. And a helmet.'),
                        P('Stronkie\'s Station Tycoon is hiring: must love trains, must not mind Tokyo.')])]},
-    {'id': 'pocket_watch', 'name': 'Golden Pocket Watch', 'if': ['!got_watch'],
+    {'id': 'pocket_watch', 'name': 'Golden Pocket Watch', 'if': ['rabbit_dropped', '!got_watch'],
      'look': 'A golden pocket watch, lying on the cobbles.',
      'use': pickup('pocket_watch', 'got_watch', 'Somebody dropped this. It\'s ticking very... anxiously. I\'ll keep it safe.')},
     {'id': 'elder_door', 'name': 'Elder Zooma\'s Hut', 'radius': 200,
@@ -112,7 +112,7 @@ hotspots = [
     {'id': 'games_shelf', 'name': 'Bookshelf', 'tribute': 'stronkie_books', 'tribute_name': 'Stronkie Soft games on the bookshelf',
      'look': [rule(do=[P('"Stronkie\'s Space Trader: The Pilot\'s Handbook", "Pinball for Beginners: Four Tables, Zero Tilts",'),
                        P('"Stronkie Soft Dev Tycoon for Dummies" and "The Secret of Wurtel Island". Elder Zooma has good taste.')])]},
-    {'id': 'library_exit', 'name': 'Door', 'look': 'The door back to the square.', 'use': [['travel', 'square_from_library']]},
+    {'id': 'library_exit', 'name': 'Door', 'touch': 95, 'look': 'The door back to the square.', 'use': [['travel', 'square_from_library']]},
     # ---------------- Bix's workshop
     {'id': 'junk_pile', 'name': 'Junk Pile', 'radius': 220,
      'look': 'A pile of springs, sprockets, socks and... is that a beak?',
@@ -130,7 +130,7 @@ hotspots = [
      'use': pickup('competition_pro', 'took_joystick', 'A Competition Pro! Click-click-click. Bix says I can have it, he uses a pogo stick now.')},
     {'id': 'rc_car', 'name': 'Little Car', 'tribute': 'rc_cup', 'tribute_name': 'Stronkie\'s RC Cup',
      'look': 'A little orange RC car with a number 1 on the side. Bix is training for Stronkie\'s RC Cup.'},
-    {'id': 'workshop_exit', 'name': 'Door', 'look': 'The door back to the square.', 'use': [['travel', 'square_from_workshop']]},
+    {'id': 'workshop_exit', 'name': 'Door', 'touch': 95, 'look': 'The door back to the square.', 'use': [['travel', 'square_from_workshop']]},
     # ---------------- Moonflower Garden
     {'id': 'garden_gate', 'name': 'Garden Gate', 'look': 'The gate to the Moonflower Garden. It squeaks in E-flat.'},
     {'id': 'moonflower', 'name': 'Great Moonflower', 'radius': 300, 'stand': 'moonflower_stand',
@@ -211,7 +211,7 @@ characters = {
                         '*': [rule(do=[say('Gobbo', 'Hee hee! Gobbo doesn\'t buy, Gobbo sells! NO REFUNDS!')])]}},
     'rabbit': {'name': 'White Rabbit', 'type': 'plush', 'portrait': 'rabbit',
                'plush': {'height': 48, 'body': [0.72, 0.72, 0.74], 'belly': [0.85, 0.85, 0.86], 'ears': 2, 'bunny_head': True, 'waistcoat': True},
-               'places': [{'spot': 'rabbit_square'}],
+               'places': [{'if': ['rabbit_here'], 'spot': 'rabbit_enter'}],
                'look': 'A small white rabbit in a waistcoat, checking his empty watch pocket again and again.',
                'talk': [['dialogue', 'rabbit']],
                'items': {'pocket_watch': [rule(do=[say('White Rabbit', 'My watch! No - no time! Keep it safe for me! I\'ll find you later! Much later! I\'m late!')])]}},
@@ -362,7 +362,7 @@ dialogues = {
 }
 
 # everything Chapter One leaves behind (for the DEV "start Chapter Two" cheats)
-CH1_DONE = [['set', f] for f in ('ship_open', 'got_water', 'got_chicken', 'knows_moonflower', 'knows_lore', 'crossed_gorge', 'got_crystal',
+CH1_DONE = [['set', f] for f in ('rabbit_event', 'rabbit_dropped', 'ship_open', 'got_water', 'got_chicken', 'knows_moonflower', 'knows_lore', 'crossed_gorge', 'got_crystal',
                                  'got_little', 'made_starlit', 'moonflower_bloomed', 'pip_ran', 'met_lyra', 'met_zooma', 'dance_yes', 'shard_glow', 'chapter_done', 'got_watch')] + \
            [['give', 'rubber_chicken'], ['give', 'little_crystal'], ['give', 'pocket_watch'], ['take', 'lucky_coin'], ['take', 'festival_ribbon'],
             ['take', 'tow_rope'], ['take', 'bucket_water'], ['take', 'starlit_water'], ['take', 'sky_crystal']]
@@ -382,8 +382,8 @@ story = {
     'characters': characters,
     'dialogues': dialogues,
     'groups': {'gtg_soon': [], 'gtg_delayed': ['c2_never'], 'c2_bunting_high': ['c2_never'], 'lens_in_scope': ['c2_never'],
-               'moonflower_closed': ['!moonflower_bloomed'], 'moonflower_open': ['moonflower_bloomed'], 'lantern_lights': ['night'],
-               'crystal_loose': ['!got_crystal'], 'crystal_little': ['!got_little'], 'pocket_watch': ['!got_watch'], 'kickstart_disk': ['!took_kickstart'],
+               'moonflower_closed': ['!moonflower_bloomed'], 'moonflower_open': ['moonflower_bloomed'], 'lantern_lights': [],
+               'crystal_loose': ['!got_crystal'], 'crystal_little': ['!got_little'], 'pocket_watch': ['rabbit_dropped', '!got_watch'], 'kickstart_disk': ['!took_kickstart'],
                'brass_lamp': ['!took_lamp'], 'competition_pro': ['!took_joystick'], 'towel': ['!took_towel'], 'clover': ['!took_clover'], 'cherries': ['!took_cherries']},
     'areas': [
         {'name': 'Elder Zooma\'s Library', 'spot': 'library_c', 'radius': 1200, 'music': 'indoor.mod'},
@@ -392,7 +392,17 @@ story = {
         {'name': 'Moonflower Garden', 'spot': 'garden_c', 'radius': 2600, 'music': 'garden.mod', 'night_music': 'moondance.mod'},
         {'name': 'Crystal Cave', 'spot': 'cave_c', 'radius': 3200, 'music': 'cave.mod'},
         {'name': 'The Gorge', 'spot': 'gorge_c', 'radius': 2200, 'music': 'gorge.mod'},
-        {'name': 'Village Square', 'spot': 'square_c', 'radius': 4200, 'music': 'village.mod', 'night_music': 'moondance.mod'}],
+        {'name': 'Village Square', 'spot': 'square_c', 'radius': 4200, 'music': 'village.mod', 'night_music': 'moondance.mod',
+         # the White Rabbit: once, the first time you come to the square
+         'enter': [rule(cond=['!rabbit_event', '!got_watch'], do=[
+             ['set', 'rabbit_event'], ['set', 'rabbit_here'], ['sfx', 'rabbit_late'],
+             ['run', 'rabbit', '@player', '1.7'],
+             say('White Rabbit', 'I\'m late! I\'m late! For a very important date!'),
+             say('White Rabbit', 'No time to say hello - goodbye! Oh my ears and whiskers, how late it\'s getting!'),
+             ['drop', 'pocket_watch', 'rabbit'], ['set', 'rabbit_dropped'], ['sfx', 'watch_drop'],
+             ['run', 'rabbit', 'rabbit_exit', '2.4'],
+             ['unset', 'rabbit_here'],
+             P('A white rabbit in a waistcoat... and he dropped something golden on the ground!')])]}],
     'dance': {'partner': 'lyra', 'music': 'moondance.mod',
               'lyrics': ['"Two moons rising..."', '"...one heart beating..."', '"...dance until the stars go home..."', '"Two moons rising, one heart beating..."', '"...dance until the stars go home."']},
     'safe_spot': 'square_safe', 'safe_spot_name': 'Village Square',

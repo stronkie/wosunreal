@@ -81,6 +81,8 @@ public:
 	bool bNewGame = true;
 	/** Adventure: the mouse pointer stays on screen while playing (point and click). */
 	bool bAdventureCursor = false;
+	/** Adventure free look: the mouse turns the camera (no pointer); clicks act on what is in the middle of the screen. */
+	bool bAdventureFreeLook = false;
 	bool WantsCursor() const;
 
 	// ---- options

@@ -56,6 +56,8 @@ public:
 	UPROPERTY(config, EditAnywhere, BlueprintReadOnly, Category = "Player") TArray<FLinearColor> PlayerColors;
 
 	UPROPERTY(config, EditAnywhere, BlueprintReadOnly, Category = "Records") TArray<FStronkieMedalDef> Medals;
+	/** Dusk instead of midday: low warm sun, purple-pink sky, soft fog. */
+	UPROPERTY(config, EditAnywhere, BlueprintReadOnly, Category = "Flow") bool bDuskSky = false;
 	/** World shown behind the title screen (empty = the kit's test village). */
 	UPROPERTY(config, EditAnywhere, BlueprintReadOnly, Category = "Flow") FSoftClassPath TitleWorldClass;
 	/** Story game (adventure): title shows NEW GAME + CONTINUE instead of START GAME. */

@@ -533,6 +533,7 @@
   {
    "id": "library_exit",
    "name": "Door",
+   "touch": 95,
    "look": "The door back to the square.",
    "use": [
     [
@@ -634,6 +635,7 @@
   {
    "id": "workshop_exit",
    "name": "Door",
+   "touch": 95,
    "look": "The door back to the square.",
    "use": [
     [
@@ -3322,9 +3324,7 @@
    "c2_never"
   ],
   "moonflower_open": [],
-  "lantern_lights": [
-   "night"
-  ],
+  "lantern_lights": [],
   "crystal_loose": [
    "!got_crystal"
   ],
@@ -3332,6 +3332,7 @@
    "!got_little"
   ],
   "pocket_watch": [
+   "rabbit_dropped",
    "!got_watch"
   ],
   "kickstart_disk": [
@@ -3439,7 +3440,73 @@
    "spot": "square_c",
    "radius": 4200,
    "music": "village.mod",
-   "night_music": "moondance.mod"
+   "night_music": "moondance.mod",
+   "enter": [
+    {
+     "if": [
+      "!rabbit_event",
+      "!got_watch"
+     ],
+     "do": [
+      [
+       "set",
+       "rabbit_event"
+      ],
+      [
+       "set",
+       "rabbit_here"
+      ],
+      [
+       "sfx",
+       "rabbit_late"
+      ],
+      [
+       "run",
+       "rabbit",
+       "@player",
+       "1.7"
+      ],
+      [
+       "say",
+       "White Rabbit",
+       "I'm late! I'm late! For a very important date!"
+      ],
+      [
+       "say",
+       "White Rabbit",
+       "No time to say hello - goodbye! Oh my ears and whiskers, how late it's getting!"
+      ],
+      [
+       "drop",
+       "pocket_watch",
+       "rabbit"
+      ],
+      [
+       "set",
+       "rabbit_dropped"
+      ],
+      [
+       "sfx",
+       "watch_drop"
+      ],
+      [
+       "run",
+       "rabbit",
+       "rabbit_exit",
+       "2.4"
+      ],
+      [
+       "unset",
+       "rabbit_here"
+      ],
+      [
+       "say",
+       "Pilot",
+       "A white rabbit in a waistcoat... and he dropped something golden on the ground!"
+      ]
+     ]
+    }
+   ]
   }
  ],
  "cheats": [

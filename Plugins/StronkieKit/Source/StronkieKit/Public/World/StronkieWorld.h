@@ -19,6 +19,10 @@ class USkyLightComponent;
 class USkyAtmosphereComponent;
 class UExponentialHeightFogComponent;
 class UStaticMeshComponent;
+class UProceduralMeshComponent;
+
+/** One ground layer of AddTerrain: a texture (tiled in world space every Tile cm) and a tint. */
+struct FStronkieTerrainLayer { FString Texture; float Tile = 500.f; FLinearColor Tint = FLinearColor::White; };
 
 UENUM(BlueprintType)
 enum class EStronkieShape : uint8
@@ -54,6 +58,9 @@ private:
 	bool bIsNight = false;
 	float SunTime = 0.f;
 	FRotator DaySun = FRotator(-42.f, 35.f, 0.f);
+	// the day light (a dusk sky turns these warm and low: DuskSky in the kit settings)
+	float DayPitch = -42.f, DayIntensity = 8.f, DaySkyLight = 1.2f, DayFog = 0.0015f;
+	FLinearColor DayColor = FLinearColor(1.f, 0.9f, 0.76f);
 };
 
 /** Alive System zone kinds (the world builder marks them, AStronkieAlive uses them). */
@@ -171,7 +178,24 @@ public:
 	void AddSign(const FVector& Loc, const FRotator& Rot, const FVector2D& Size, const FString& Text, const FLinearColor& TextColor, const FLinearColor& Back);
 
 	/** Named places (where the player / characters stand, travel targets). Yaw = facing. */
-	void AddSpot(FName Name, const FVector& Loc, float Yaw = 0.f) { Spots.Add(Name, FTransform(FRotator(0, Yaw, 0), Loc)); }
+	void AddSpot(FName Name, const FVector& Loc, float Yaw = 0.f) { Spots.Add(Name, FTransform(FRotator(0, Yaw, 0), Lift(Loc))); }
+
+	// ---- Hills: a world can have real ground (GroundHeight) instead of a flat floor.
+	/** Height of the ground at X, Y (override in your world; 0 = flat). */
+	virtual float GroundHeight(float X, float Y) const { return 0.f; }
+	/** While on, everything added (shapes, meshes, houses, spots, lights, signs ...) stands on the ground:
+	 *  its Z is measured from the ground there. */
+	bool bFollowGround = false;
+	FVector Lift(const FVector& V) const { return bFollowGround ? FVector(V.X, V.Y, V.Z + GroundHeight(V.X, V.Y)) : V; }
+	/** Real ground with hills from GroundHeight over a rectangle, Step cm between points, with collision.
+	 *  Classify(centre, normal) picks the layer (grass, path, stones, rock ...) of every little ground square. */
+	void AddTerrain(const FVector2D& Min, const FVector2D& Max, float Step, const TArray<FStronkieTerrainLayer>& Layers,
+		TFunctionRef<int32(const FVector& Center, const FVector& Normal)> Classify);
+	/** Moves a story group (a dropped pocket watch ...) so its foot stands at NewBottom. */
+	void MoveGroup(FName Group, const FVector& NewBottom);
+	/** Places butterflies like to land on (flowers), and homes of the little animals (chickens, rabbits). */
+	TArray<FVector> FlowerPoints;
+	TArray<FVector> AnimalHomes;
 	bool FindSpot(FName Name, FTransform& Out) const;
 	const TMap<FName, FTransform>& GetSpots() const { return Spots; }
 
@@ -243,6 +267,8 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> WorldTexMaterial;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> UVTexMaterial;
 	UPROPERTY(Transient) TMap<FString, TObjectPtr<UInstancedStaticMeshComponent>> PackBatches;
+	UPROPERTY(Transient) TArray<TObjectPtr<UProceduralMeshComponent>> Terrains;
+	UMaterialInterface* TexturedMaterial(const FString& TexPath, float Tile, const FLinearColor& Tint);
 	int32 Parts = 0;
 	bool bBuilt = false;
 };

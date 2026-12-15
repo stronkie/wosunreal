@@ -194,7 +194,7 @@ void AStronkieCharacter::Tick(float DeltaTime)
 	const UStronkieDevMenu* Dev = Kit->GetDevMenu();
 	UCharacterMovementComponent* Move = GetCharacterMovement();
 	const bool bMenus = Kit->GetUI()->WantsCursor();           // a menu is open (not the adventure pointer)
-	const bool bPointer = Kit->bAdventureCursor;
+	const bool bPointer = Kit->bAdventureCursor && !Kit->bAdventureFreeLook;   // free look: the mouse turns the camera
 
 	// ---- DEV cheats: fly through walls, super speed
 	if (Dev->bFlyMode != bFlying)
