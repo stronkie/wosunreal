@@ -53,3 +53,5 @@
 - 1.4b (2026-12-15) UE 5.9: JSON object keys are UE::FSharedString now (FString(*Key)); no local "bHidden" (hides AActor::bHidden).
 - 0.4b (2026-12-15) Alive System in Chapter One (kit 1.5): everything moves and sounds (see kit 1.5).
   Music per area: meadow, village, garden, library + workshop (indoor), gorge, Crystal Cave; Moon Dance at night.
+- 0.4c (2026-12-15) Editor: no more "changes to source content files - import?" question (the kit reads
+  StronkieData itself); the green Play button starts the game in its own window. M_StronkieGlow in the repo.
