@@ -12,6 +12,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
+#include "GameFramework/Pawn.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Components/PointLightComponent.h"
 #include "Components/WidgetComponent.h"
@@ -67,6 +68,7 @@ void AStronkieSky::SetSun(float Pitch, float Yaw, float Intensity)
 
 void AStronkieSky::SetNight(bool bNight)
 {
+	bIsNight = bNight;
 	if (bNight)
 	{
 		Sun->SetWorldRotation(FRotator(-12.f, 200.f, 0.f));
@@ -77,7 +79,7 @@ void AStronkieSky::SetNight(bool bNight)
 	}
 	else
 	{
-		Sun->SetWorldRotation(FRotator(-42.f, 35.f, 0.f));
+		Sun->SetWorldRotation(DaySun);
 		Sun->SetIntensity(8.f);
 		Sun->SetLightColor(FLinearColor(1.f, 0.95f, 0.86f));
 		SkyLight->SetIntensity(1.2f);
@@ -96,13 +98,21 @@ void AStronkieSky::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 	if (CaptureFrames > 0 && --CaptureFrames == 0) SkyLight->RecaptureSky();
+	// Alive: by day the sun creeps along very slowly, so shadows move
+	if (!bIsNight && SunDriftPerMinute > 0.f && GetWorld() && GetWorld()->IsGameWorld())
+	{
+		SunTime += DeltaTime;
+		DaySun.Yaw = 35.f + FMath::Fmod(SunTime * SunDriftPerMinute / 60.f, 360.f);
+		DaySun.Pitch = -42.f + 6.f * FMath::Sin(SunTime * 0.004f);
+		Sun->SetWorldRotation(DaySun);
+	}
 }
 
 // ======================================================================= builder
 
 AStronkieWorldBuilder::AStronkieWorldBuilder()
 {
-	PrimaryActorTick.bCanEverTick = false;
+	PrimaryActorTick.bCanEverTick = true;   // Alive System: sway, water, lights (only in the game)
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cyl(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
@@ -167,7 +177,7 @@ bool AStronkieWorldBuilder::FindSpot(FName Name, FTransform& Out) const
 	return false;
 }
 
-UPointLightComponent* AStronkieWorldBuilder::AddPointLight(const FVector& Loc, const FLinearColor& Color, float Intensity, float Radius)
+UPointLightComponent* AStronkieWorldBuilder::AddPointLight(const FVector& Loc, const FLinearColor& Color, float Intensity, float Radius, int32 Kind)
 {
 	UPointLightComponent* L = NewObject<UPointLightComponent>(this, NAME_None, RF_Transient | RF_TextExportTransient);
 	L->SetupAttachment(RootComponent);
@@ -182,6 +192,11 @@ UPointLightComponent* AStronkieWorldBuilder::AddPointLight(const FVector& Loc, c
 	L->SetWorldLocation(Loc);
 	RegisterInGroup(L);
 	Lights.Add(L);
+	if (Kind != 0)
+	{
+		FAliveLight A; A.Light = L; A.Base = Intensity; A.Kind = Kind; A.Phase = FMath::FRand() * 10.f;
+		AliveLights.Add(A);
+	}
 	return L;
 }
 
@@ -245,6 +260,10 @@ void AStronkieWorldBuilder::ClearBuilt()
 	Batches.Reset();
 	if (InvisibleWalls) InvisibleWalls->DestroyComponent();
 	InvisibleWalls = nullptr;
+	for (UStaticMeshComponent* C : AliveComps) if (C) C->DestroyComponent();
+	AliveComps.Reset();
+	SwayBatches.Reset(); SwayOfBatch.Reset(); PulseMats.Reset(); AliveLights.Reset(); Waters.Reset(); Jets.Reset(); Zones.Reset();
+	CurrentSway = CurrentGlow = CurrentPulse = 0.f;
 	Parts = 0;
 	bBuilt = false;
 	ResetBuild();
@@ -260,15 +279,24 @@ void AStronkieWorldBuilder::EnsureBuilt()
 UInstancedStaticMeshComponent* AStronkieWorldBuilder::GetBatch(EStronkieShape Shape, const FLinearColor& Color, bool bCollision)
 {
 	const FColor C = Color.ToFColor(false);
-	const FString Key = FString::Printf(TEXT("%d_%02x%02x%02x_%d_%s"), (int32)Shape, C.R, C.G, C.B, bCollision ? 1 : 0, *CurrentGroup.ToString());
+	if (CurrentSway > 0.f) bCollision = false;   // swaying plants are never solid
+	const FString Key = FString::Printf(TEXT("%d_%02x%02x%02x_%d_%s_s%.1f_g%.1f_%.2f"), (int32)Shape, C.R, C.G, C.B, bCollision ? 1 : 0, *CurrentGroup.ToString(), CurrentSway, CurrentGlow, CurrentPulse);
 	if (TObjectPtr<UInstancedStaticMeshComponent>* Found = Batches.Find(Key)) return *Found;
 
 	UInstancedStaticMeshComponent* ISM = NewObject<UInstancedStaticMeshComponent>(this, NAME_None, RF_Transient | RF_TextExportTransient);
 	ISM->SetupAttachment(RootComponent);
 	ISM->SetMobility(EComponentMobility::Movable);
 	ISM->SetStaticMesh(Meshes[(int32)Shape]);
-	UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(BaseMaterial, this);
+	if (CurrentGlow > 0.f && !GlowMaterial) GlowMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/StronkieKit/M_StronkieGlow.M_StronkieGlow"));
+	const bool bGlow = CurrentGlow > 0.f && GlowMaterial;
+	UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(bGlow ? GlowMaterial.Get() : BaseMaterial.Get(), this);
 	M->SetVectorParameterValue(TEXT("Color"), Color);
+	if (bGlow)
+	{
+		M->SetScalarParameterValue(TEXT("Glow"), CurrentGlow);
+		ISM->SetCastShadow(false);
+		if (CurrentPulse > 0.f) { FPulseMat PM; PM.Mat = M; PM.Glow = CurrentGlow; PM.Pulse = CurrentPulse; PM.Phase = FMath::FRand() * 6.f; PulseMats.Add(PM); }
+	}
 	ISM->SetMaterial(0, M);
 	ISM->SetCollisionEnabled(bCollision ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
 	ISM->SetCollisionProfileName(bCollision ? TEXT("BlockAll") : TEXT("NoCollision"));
@@ -277,14 +305,209 @@ UInstancedStaticMeshComponent* AStronkieWorldBuilder::GetBatch(EStronkieShape Sh
 	ISM->RegisterComponent();
 	Batches.Add(Key, ISM);
 	RegisterInGroup(ISM);
+	if (CurrentSway > 0.f)
+	{
+		FSwayBatch SB; SB.ISM = ISM; SB.Degrees = CurrentSway;
+		SwayOfBatch.Add(Key, SwayBatches.Add(SB));
+	}
 	return ISM;
 }
 
 void AStronkieWorldBuilder::AddShape(EStronkieShape Shape, FVector Location, FVector Size, FRotator Rotation, FLinearColor Color, bool bCollision)
 {
 	UInstancedStaticMeshComponent* ISM = GetBatch(Shape, Color, bCollision);
-	ISM->AddInstance(FTransform(Rotation, Location, Size / 100.f), true);
+	const FTransform T(Rotation, Location, Size / 100.f);
+	ISM->AddInstance(T, true);
 	++Parts;
+	if (CurrentSway > 0.f)
+	{
+		for (FSwayBatch& SB : SwayBatches)
+		{
+			if (SB.ISM.Get() != ISM) continue;
+			SB.Base.Add(T); SB.Now.Add(T);
+			SB.Pivot.Add(Location - Rotation.RotateVector(FVector(0, 0, Size.Z * 0.5f)));   // sways around its foot
+			SB.Phase.Add(Location.X * 0.0021f + Location.Y * 0.0017f + FMath::FRand() * 0.6f);
+			break;
+		}
+	}
+}
+
+// ======================================================================= Alive System (world part)
+
+void AStronkieWorldBuilder::AddWater(const FVector& Loc, float Diameter, const FLinearColor& Color, float Depth)
+{
+	UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this, NAME_None, RF_Transient | RF_TextExportTransient);
+	C->SetupAttachment(RootComponent);
+	C->SetMobility(EComponentMobility::Movable);
+	C->SetStaticMesh(Meshes[1]);
+	C->SetWorldLocation(Loc);
+	C->SetWorldScale3D(FVector(Diameter, Diameter, Depth) / 100.f);
+	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	C->SetCastShadow(false);
+	UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(BaseMaterial, this);
+	M->SetVectorParameterValue(TEXT("Color"), Color);
+	C->SetMaterial(0, M);
+	C->RegisterComponent();
+	C->SetWorldLocation(Loc);
+	RegisterInGroup(C);
+	AliveComps.Add(C);
+	FWater W; W.Comp = C; W.Mat = M; W.Color = Color; W.Loc = Loc; W.Phase = FMath::FRand() * 6.f;
+	Waters.Add(W);
+	++Parts;
+}
+
+void AStronkieWorldBuilder::AddFountainJet(const FVector& Spout, float PoolRadius, float PoolZ, const FLinearColor& Color)
+{
+	UInstancedStaticMeshComponent* D = NewObject<UInstancedStaticMeshComponent>(this, NAME_None, RF_Transient | RF_TextExportTransient);
+	D->SetupAttachment(RootComponent);
+	D->SetMobility(EComponentMobility::Movable);
+	D->SetStaticMesh(Meshes[2]);
+	UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(BaseMaterial, this);
+	M->SetVectorParameterValue(TEXT("Color"), Color);
+	D->SetMaterial(0, M);
+	D->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	D->SetCastShadow(false);
+	D->RegisterComponent();
+	for (int32 i = 0; i < 60; ++i) D->AddInstance(FTransform(FRotator::ZeroRotator, Spout, FVector(0.08f)), true);
+	RegisterInGroup(D);
+	FJet J; J.Drops = D; J.Spout = Spout; J.PoolR = PoolRadius; J.PoolZ = PoolZ;
+	Jets.Add(J);
+}
+
+void AStronkieWorldBuilder::AddZone(FName Kind, const FVector& Center, float Radius, float Height)
+{
+	FStronkieZone Z; Z.Kind = Kind; Z.Center = Center; Z.Extent = FVector(Radius, 0.f, Height); Z.bBox = false;
+	Zones.Add(Z);
+}
+
+void AStronkieWorldBuilder::AddZoneBox(FName Kind, const FVector& Center, const FVector& HalfSize)
+{
+	FStronkieZone Z; Z.Kind = Kind; Z.Center = Center; Z.Extent = HalfSize; Z.bBox = true;
+	Zones.Add(Z);
+}
+
+float AStronkieWorldBuilder::ZoneWeight(FName Kind, const FVector& Where) const
+{
+	float Best = 0.f;
+	for (const FStronkieZone& Z : Zones)
+	{
+		if (Z.Kind != Kind) continue;
+		const FVector D = Where - Z.Center;
+		if (Z.bBox)
+		{
+			if (FMath::Abs(D.X) <= Z.Extent.X && FMath::Abs(D.Y) <= Z.Extent.Y && FMath::Abs(D.Z) <= Z.Extent.Z) return 1.f;
+			continue;
+		}
+		if (FMath::Abs(D.Z) > Z.Extent.Z) continue;
+		const float R = Z.Extent.X, Dist = D.Size2D();
+		if (Dist >= R) continue;
+		Best = FMath::Max(Best, FMath::Clamp((R - Dist) / (R * 0.25f), 0.f, 1.f));
+	}
+	return Best;
+}
+
+void AStronkieWorldBuilder::Tick(float DeltaTime)
+{
+	Super::Tick(DeltaTime);
+	UWorld* W = GetWorld();
+	if (!W || !W->IsGameWorld()) return;
+	AliveTime += DeltaTime;
+	const float T = AliveTime;
+	const APawn* PlayerPawn = UGameplayStatics::GetPlayerPawn(this, 0);
+	const FVector PP = PlayerPawn ? PlayerPawn->GetActorLocation() : FVector(1e9f);
+
+	// --- wind: grass, flowers, leaves sway (30 times a second); things bend away from the player
+	SwayAccum += DeltaTime;
+	if (SwayAccum >= 1.f / 30.f)
+	{
+		SwayAccum = 0.f;
+		const float Wind = 0.7f + 0.3f * FMath::Sin(T * 0.21f) + 0.18f * FMath::Sin(T * 0.73f + 1.3f);
+		for (FSwayBatch& SB : SwayBatches)
+		{
+			UInstancedStaticMeshComponent* ISM = SB.ISM.Get();
+			if (!ISM || !ISM->IsVisible() || SB.Base.Num() == 0) continue;
+			for (int32 i = 0; i < SB.Base.Num(); ++i)
+			{
+				const float Ph = SB.Phase[i];
+				float Roll = SB.Degrees * Wind * (FMath::Sin(T * 1.7f + Ph) + 0.35f * FMath::Sin(T * 3.3f + Ph * 1.9f));
+				float Pitch = SB.Degrees * 0.45f * Wind * FMath::Sin(T * 1.3f + Ph * 1.4f);
+				const FVector Away = SB.Pivot[i] - PP;
+				const float D2 = Away.SizeSquared2D();
+				if (D2 < 180.f * 180.f)
+				{
+					// the player brushes past: bend away
+					const float Push = (1.f - FMath::Sqrt(D2) / 180.f) * 22.f;
+					const FVector Dir = Away.GetSafeNormal2D();
+					Roll += Dir.Y * Push; Pitch -= Dir.X * Push;
+				}
+				const FQuat Q = FRotator(Pitch, 0.f, Roll).Quaternion();
+				const FTransform& B = SB.Base[i];
+				FTransform& N = SB.Now[i];
+				N.SetRotation(Q * B.GetRotation());
+				N.SetLocation(SB.Pivot[i] + Q.RotateVector(B.GetLocation() - SB.Pivot[i]));
+			}
+			ISM->BatchUpdateInstancesTransforms(0, SB.Now, true, true, true);
+		}
+	}
+
+	// --- lights: lanterns flicker, crystals pulse
+	for (FAliveLight& L : AliveLights)
+	{
+		UPointLightComponent* Light = L.Light.Get();
+		if (!Light || !Light->IsVisible()) continue;
+		float F = 1.f;
+		if (L.Kind == 1) F = 0.86f + 0.09f * FMath::Sin(T * 13.f + L.Phase) + 0.05f * FMath::Sin(T * 23.f + L.Phase * 2.f) + 0.04f * FMath::Sin(T * 3.1f + L.Phase);
+		else F = 0.7f + 0.3f * FMath::Sin(T * 1.25f + L.Phase);
+		Light->SetIntensity(L.Base * F);
+	}
+	for (FPulseMat& PM : PulseMats)
+		if (UMaterialInstanceDynamic* M = PM.Mat.Get())
+			M->SetScalarParameterValue(TEXT("Glow"), PM.Glow * (1.f + PM.Pulse * FMath::Sin(T * 1.25f + PM.Phase)));
+
+	// --- water shimmers and moves a little
+	for (FWater& Wa : Waters)
+	{
+		UStaticMeshComponent* C = Wa.Comp.Get();
+		if (!C || !C->IsVisible()) continue;
+		const float S = 0.5f + 0.5f * FMath::Sin(T * 2.2f + Wa.Phase) * FMath::Sin(T * 0.9f + Wa.Phase * 0.5f);
+		if (UMaterialInstanceDynamic* M = Wa.Mat.Get())
+			M->SetVectorParameterValue(TEXT("Color"), FMath::Lerp(Wa.Color, Wa.Color * 1.45f + FLinearColor(0.06f, 0.08f, 0.1f), S));
+		C->SetWorldLocation(Wa.Loc + FVector(0, 0, 0.8f * FMath::Sin(T * 1.6f + Wa.Phase)));
+	}
+
+	// --- fountain jets: drops arc out of the spout and fall into the pool, ripples spread
+	for (FJet& J : Jets)
+	{
+		UInstancedStaticMeshComponent* D = J.Drops.Get();
+		if (!D || !D->IsVisible()) continue;
+		TArray<FTransform> Out;
+		Out.SetNum(D->GetInstanceCount());
+		const int32 NDrops = FMath::Min(36, Out.Num());
+		for (int32 i = 0; i < Out.Num(); ++i)
+		{
+			if (i < NDrops)
+			{
+				const float Life = 1.15f, Age = FMath::Fmod(T + i * (Life / NDrops) * 1.7f, Life) ;
+				const float Ang = i * 2.399963f;   // golden angle: drops all around
+				const float Speed = J.PoolR * 0.62f / Life;
+				const FVector Dir(FMath::Cos(Ang), FMath::Sin(Ang), 0.f);
+				const float Up = 260.f, G = 2.f * (Up * Life + (J.Spout.Z - J.PoolZ)) / (Life * Life);
+				const FVector P = J.Spout + Dir * Speed * Age + FVector(0, 0, Up * Age - 0.5f * G * Age * Age);
+				Out[i] = FTransform(FRotator::ZeroRotator, P, FVector(0.055f, 0.055f, 0.09f));
+			}
+			else
+			{
+				// ripple rings: sparkles in a circle that grow and sink away
+				const int32 k = i - NDrops, Ring = k / 12, Dot = k % 12;
+				const float Age = FMath::Fmod(T * 0.6f + Ring * 0.5f, 1.f);
+				const float R = J.PoolR * (0.25f + 0.6f * Age);
+				const float A = Dot * PI / 6.f + Ring;
+				const FVector P(J.Spout.X + FMath::Cos(A) * R, J.Spout.Y + FMath::Sin(A) * R, J.PoolZ + 1.f - 3.f * Age);
+				Out[i] = FTransform(FRotator::ZeroRotator, P, FVector(0.09f * (1.f - Age), 0.09f * (1.f - Age), 0.015f));
+			}
+		}
+		D->BatchUpdateInstancesTransforms(0, Out, true, true, true);
+	}
 }
 
 void AStronkieWorldBuilder::AddInvisibleWall(FVector Location, FVector Size, FRotator Rotation)
@@ -358,14 +581,18 @@ void AStronkieVillage::Tree(const FVector& At, float S, bool bPine, const FLinea
 	if (bPine)
 	{
 		AddCylinder(At + FVector(0, 0, 90 * S), 40 * S, 180 * S, Bark);
-		AddCone(At + FVector(0, 0, 300 * S), 300 * S, 340 * S, Leaf);
+		BeginSway(1.5f);
+		AddCone(At + FVector(0, 0, 300 * S), 300 * S, 340 * S, Leaf, false);
 		AddCone(At + FVector(0, 0, 470 * S), 210 * S, 260 * S, Leaf * 1.1f, false);
+		EndSway();
 	}
 	else
 	{
 		AddCylinder(At + FVector(0, 0, 150 * S), 50 * S, 300 * S, Bark);
-		AddSphere(At + FVector(0, 0, 360 * S), FVector(330, 330, 280) * S, Leaf);
+		BeginSway(2.f);
+		AddSphere(At + FVector(0, 0, 360 * S), FVector(330, 330, 280) * S, Leaf, false);
 		AddSphere(At + FVector(30, -20, 500 * S), FVector(220, 220, 190) * S, Leaf * 1.12f, false);
+		EndSway();
 	}
 }
 
@@ -384,6 +611,10 @@ void AStronkieVillage::Stall(const FTransform& T, const FLinearColor& Cloth)
 
 void AStronkieVillage::Build_Implementation()
 {
+	// Alive System zones for the test village: leaves, butterflies by day, fireflies at night
+	AddZone(StronkieZone::Leaves, FVector::ZeroVector, 7000.f);
+	AddZone(StronkieZone::Butterflies, FVector::ZeroVector, 5000.f);
+	AddZone(StronkieZone::Fireflies, FVector::ZeroVector, 6000.f);
 	FRandomStream R(Seed);
 	const FLinearColor Grass(0.2f, 0.42f, 0.12f), Cobble(0.56f, 0.54f, 0.5f), Sand(0.62f, 0.52f, 0.36f), Water(0.15f, 0.45f, 0.8f);
 	const FLinearColor Stone(0.6f, 0.6f, 0.62f), Iron(0.08f, 0.08f, 0.1f), Lamp(1.f, 0.85f, 0.5f);

@@ -40,6 +40,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Stronkie|World") void SetSun(float Pitch, float Yaw, float Intensity = 8.f);
 	/** Night: low blue moonlight and a dark sky (lanterns are the world's job). */
 	UFUNCTION(BlueprintCallable, Category = "Stronkie|World") void SetNight(bool bNight);
+	UFUNCTION(BlueprintPure, Category = "Stronkie|World") bool IsNight() const { return bIsNight; }
+	/** The sun moves very slowly during the day (moving shadows). Degrees per minute, 0 = still. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stronkie|World") float SunDriftPerMinute = 4.f;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Stronkie|World") TObjectPtr<UDirectionalLightComponent> Sun;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Stronkie|World") TObjectPtr<USkyLightComponent> SkyLight;
@@ -48,6 +51,33 @@ public:
 
 private:
 	int32 CaptureFrames = 0;
+	bool bIsNight = false;
+	float SunTime = 0.f;
+	FRotator DaySun = FRotator(-42.f, 35.f, 0.f);
+};
+
+/** Alive System zone kinds (the world builder marks them, AStronkieAlive uses them). */
+namespace StronkieZone
+{
+	static const TCHAR* const Leaves = TEXT("leaves");          // falling leaves
+	static const TCHAR* const Butterflies = TEXT("butterflies");// butterflies by day
+	static const TCHAR* const Fireflies = TEXT("fireflies");    // fireflies at night
+	static const TCHAR* const Snow = TEXT("snow");              // falling snow + snow wind + snow steps
+	static const TCHAR* const Indoor = TEXT("indoor");          // room: quiet, no birds / leaves
+	static const TCHAR* const Cave = TEXT("cave");              // cave: drips, no birds
+	static const TCHAR* const Water = TEXT("water");            // water sound (louder when close)
+	static const TCHAR* const Stone = TEXT("stone");            // stone footsteps
+	static const TCHAR* const Wood = TEXT("wood");              // wooden footsteps
+}
+
+USTRUCT()
+struct FStronkieZone
+{
+	GENERATED_BODY()
+	UPROPERTY() FName Kind;
+	UPROPERTY() FVector Center = FVector::ZeroVector;
+	UPROPERTY() FVector Extent = FVector::ZeroVector;   // box half size, or (radius, 0, height) for a round zone
+	UPROPERTY() bool bBox = false;
 };
 
 UCLASS(Blueprintable)
@@ -85,8 +115,29 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Stronkie|World") void SetGroupVisible(FName Group, bool bVisible);
 	TArray<FName> GetGroups() const;
 
-	/** Lamp, glow, crystal light. */
-	class UPointLightComponent* AddPointLight(const FVector& Loc, const FLinearColor& Color, float Intensity, float Radius);
+	/** Lamp, glow, crystal light. Kind: 0 = steady, 1 = flickers (lanterns, fire), 2 = pulses slowly (crystals, magic). */
+	class UPointLightComponent* AddPointLight(const FVector& Loc, const FLinearColor& Color, float Intensity, float Radius, int32 Kind = 0);
+
+	// ---- Alive System
+	/** Everything added between BeginSway / EndSway moves in the wind (grass, flowers, leaves, bunting) and
+	 *  bends away when the player walks through. Degrees = how far it sways. */
+	void BeginSway(float Degrees = 4.f) { CurrentSway = Degrees; }
+	void EndSway() { CurrentSway = 0.f; }
+	/** Everything added between BeginGlow / EndGlow shines by itself (lantern glass, crystals, stars).
+	 *  Pulse: 0 = steady, >0 = gently pulses. Needs M_StronkieGlow (OPEN_IN_UNREAL.bat makes it). */
+	void BeginGlow(float Strength = 3.f, float Pulse = 0.f) { CurrentGlow = Strength; CurrentPulse = Pulse; }
+	void EndGlow() { CurrentGlow = 0.f; CurrentPulse = 0.f; }
+	/** A water surface that shimmers (fountain pool, well, bucket, river). */
+	void AddWater(const FVector& Loc, float Diameter, const FLinearColor& Color, float Depth = 6.f);
+	/** Water jumping out of a fountain spout and rings of ripples in the pool below. */
+	void AddFountainJet(const FVector& Spout, float PoolRadius, float PoolZ, const FLinearColor& Color);
+	/** Alive zones: where leaves fall, butterflies / fireflies fly, it snows, it sounds like a room or a cave ... */
+	void AddZone(FName Kind, const FVector& Center, float Radius, float Height = 3000.f);
+	void AddZoneBox(FName Kind, const FVector& Center, const FVector& HalfSize);
+	/** 0 = outside the zone, 1 = inside (fades out near a round zone's edge). */
+	float ZoneWeight(FName Kind, const FVector& Where) const;
+	const TArray<FStronkieZone>& GetZones() const { return Zones; }
+	virtual void Tick(float DeltaTime) override;
 	/** Flat picture in the world (painting, poster) from Content/StronkieData/Art/<File>. Size in cm. */
 	void AddPicture(const FVector& Loc, const FRotator& Rot, const FVector2D& Size, const FString& File);
 	/** Sign with text (shop sign, poster title). */
@@ -129,6 +180,29 @@ private:
 	UPROPERTY(Transient) TArray<TObjectPtr<class UWidgetComponent>> Widgets;
 	FName CurrentGroup = NAME_None;
 	void RegisterInGroup(USceneComponent* C);
+	// Alive System
+	float CurrentSway = 0.f, CurrentGlow = 0.f, CurrentPulse = 0.f, AliveTime = 0.f, SwayAccum = 0.f;
+	struct FSwayBatch
+	{
+		TWeakObjectPtr<UInstancedStaticMeshComponent> ISM;
+		TArray<FTransform> Base, Now;
+		TArray<FVector> Pivot;
+		TArray<float> Phase;
+		float Degrees = 4.f;
+	};
+	TArray<FSwayBatch> SwayBatches;
+	TMap<FString, int32> SwayOfBatch;
+	struct FPulseMat { TWeakObjectPtr<class UMaterialInstanceDynamic> Mat; float Glow = 3.f, Pulse = 0.f, Phase = 0.f; };
+	TArray<FPulseMat> PulseMats;
+	struct FAliveLight { TWeakObjectPtr<class UPointLightComponent> Light; float Base = 0.f; int32 Kind = 0; float Phase = 0.f; };
+	TArray<FAliveLight> AliveLights;
+	struct FWater { TWeakObjectPtr<UStaticMeshComponent> Comp; TWeakObjectPtr<class UMaterialInstanceDynamic> Mat; FLinearColor Color; FVector Loc; float Phase = 0.f; };
+	TArray<FWater> Waters;
+	struct FJet { TWeakObjectPtr<UInstancedStaticMeshComponent> Drops; FVector Spout; float PoolR = 300.f, PoolZ = 0.f; };
+	TArray<FJet> Jets;
+	TArray<FStronkieZone> Zones;
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> AliveComps;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> GlowMaterial;
 	int32 Parts = 0;
 	bool bBuilt = false;
 };

@@ -41,6 +41,8 @@ public:
 	// Set before BeginPlay (spawn deferred). "manny" / "quinn" are short names for the template characters.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stronkie|Look") FString LookMesh;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stronkie|Look") TArray<FLinearColor> LookColors;
+	/** New colours while playing (e.g. the Pilot gives Lyra his jacket). */
+	UFUNCTION(BlueprintCallable, Category = "Stronkie|Look") void SetLookColors(const TArray<FLinearColor>& NewColors);
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stronkie|Look") float LookScale = 1.f;
 
 	/** Point and click: walk to a place; OnArrive runs when there (or when the way is blocked - never stuck). */

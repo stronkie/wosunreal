@@ -45,6 +45,8 @@ protected:
 	/** Uses the sky / world builder placed in the map, or spawns one. */
 	AStronkieSky* FindOrSpawnSky();
 	AStronkieWorldBuilder* FindOrSpawnWorld(TSubclassOf<AStronkieWorldBuilder> Class);
+	/** Alive System: clouds, birds, leaves, critters (+ ambience and footsteps when bSound). */
+	class AStronkieAlive* SpawnAlive(AStronkieWorldBuilder* World, bool bSound);
 };
 
 UCLASS()

@@ -2628,19 +2628,20 @@
    "name": "Elder Zooma's Library",
    "spot": "library_c",
    "radius": 1200,
-   "music": "village.mod"
+   "music": "indoor.mod"
   },
   {
    "name": "Bix's Workshop",
    "spot": "workshop_c",
    "radius": 1200,
-   "music": "village.mod"
+   "music": "indoor.mod"
   },
   {
    "name": "Landing Meadow",
    "spot": "meadow_c",
    "radius": 4200,
-   "music": "village.mod"
+   "music": "meadow.mod",
+   "night_music": "garden.mod"
   },
   {
    "name": "Moonflower Garden",
@@ -2653,13 +2654,13 @@
    "name": "Crystal Cave",
    "spot": "cave_c",
    "radius": 3200,
-   "music": "garden.mod"
+   "music": "cave.mod"
   },
   {
    "name": "The Gorge",
    "spot": "gorge_c",
    "radius": 2200,
-   "music": "title.mod"
+   "music": "gorge.mod"
   },
   {
    "name": "Village Square",

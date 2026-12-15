@@ -90,6 +90,58 @@ d.add(P(8, melody=d2, lead='brass', chords=cd2, voice='harm', vinst='strings', d
         tr=2, level=1.0))
 songs['moondance'] = d; kinds['moondance'] = 'game'
 
+# ------------------------------------------------ meadow: open, pastoral (F major, 6/8 feel in 12)
+m1 = M('C5:6 A4:6 F4:6 A4:6 C5:6 D5:6 C5:12 A4:6 G4:6 F4:6 G4:6 A4:12 G4:12')
+m2 = M('F5:6 E5:6 D5:6 C5:6 D5:6 E5:6 F5:12 C5:6 A4:6 B4:6 G4:6 F4:24')
+mc1 = ['F', 'F', 'Bb', 'F', 'Dm', 'Bb', 'C', 'C']
+mc2 = ['Bb', 'F', 'Gm', 'C', 'F', 'Dm', 'C', 'F']
+md = Song('Meadow', BANK, bpm=100, bar=12, filter=True)
+md.add(P(4, chords=['F', 'Bb', 'C', 'F'], voice='harpbells', vinst='harp', drums='tick3', bass='root', level=0.2, grow=0.7))
+md.add(P(8, melody=m1, lead='flute', chords=mc1, voice='echo', vinst='harp', drums='bwaltz', bass='root', level=0.55), loop_here=True)
+md.add(P(8, melody=m2, lead='flute', chords=mc2, voice='harm', vinst='strings', drums='waltz', bass='walk', level=0.7))
+md.add(P(8, melody=m1, lead='horn', chords=mc1, voice='harm', vinst='choir', drums='waltz2', bass='walk', level=1.0))
+md.add(P(8, melody=m2, lead='glock', chords=mc2, voice='echo', vinst='harp', drums='bwaltz', bass='root', level=0.45))
+songs['meadow'] = md; kinds['meadow'] = 'game'
+
+# ------------------------------------------------ indoor: cosy, slow (library, workshop)
+i1 = M('D4:8 F#4:8 A4:16 G4:8 F#4:8 E4:16 F#4:8 A4:8 D5:8 C#5:8 B4:32')
+i2 = M('B4:8 A4:8 G4:16 F#4:8 E4:8 D4:16 E4:8 F#4:8 G4:8 E4:8 D4:32')
+ic1 = ['D', 'G', 'Em', 'A', 'D', 'Bm', 'G', 'A']
+ic2 = ['G', 'D', 'Em', 'Bm', 'G', 'A', 'A', 'D']
+ind = Song('Indoor', BANK, bpm=84, filter=True)
+ind.add(P(4, chords=['D', 'G', 'A', 'D'], voice='harpbells', vinst='harp', drums='roll', bass='root', level=0.25, grow=0.6))
+ind.add(P(8, melody=i1, lead='glock', chords=ic1, voice='echo', vinst='harp', drums='march', bass='root', level=0.45), loop_here=True)
+ind.add(P(8, melody=i2, lead='flute', chords=ic2, voice='echo', vinst='glock', drums='march', bass='root', level=0.55))
+ind.add(P(8, melody=i1, lead='flute', chords=ic1, voice='harm', vinst='harp', drums='rock', bass='root', level=0.85))
+ind.add(P(8, melody=i2, lead='glock', chords=ic2, voice='harm', vinst='pizz', drums='march', bass='root', level=0.5))
+songs['indoor'] = ind; kinds['indoor'] = 'game'
+
+# ------------------------------------------------ cave: crystal echoes (A minor)
+c1 = M('A4:16 E5:8 C5:8 B4:16 G4:16 A4:8 C5:8 E5:8 D5:8 B4:32')
+c2 = M('C5:16 B4:8 A4:8 G4:16 E4:16 F4:8 A4:8 C5:8 B4:8 A4:32')
+cc1 = ['Am', 'F', 'G', 'Em', 'Am', 'C', 'Dm', 'E']
+cc2 = ['F', 'C', 'G', 'Am', 'F', 'Dm', 'E', 'Am']
+cv = Song('Crystal Cave', BANK, bpm=76, filter=True)
+cv.add(P(4, chords=['Am', 'F', 'Dm', 'E'], voice='harpbells', vinst='glock', drums='roll', bass='root', level=0.2, grow=0.6))
+cv.add(P(8, melody=c1, lead='glock', chords=cc1, voice='echo', vinst='pad', drums='march', bass='root', level=0.4), loop_here=True)
+cv.add(P(8, melody=c2, lead='choir', chords=cc2, voice='harm', vinst='pad', drums='march', bass='walk', level=0.55))
+cv.add(P(8, melody=c1, lead='strings', chords=cc1, voice='harm', vinst='choir', drums='rock', bass='walk', level=0.95))
+cv.add(P(8, melody=c2, lead='glock', chords=cc2, voice='echo', vinst='pad', drums='march', bass='root', level=0.45))
+songs['cave'] = cv; kinds['cave'] = 'game'
+
+# ------------------------------------------------ gorge: adventure (E minor, driving)
+g1 = M('E4:4 G4:4 B4:8 E5:8 D5:4 B4:4 A4:8 G4:8 A4:4 B4:4 C5:8 B4:4 A4:4 G4:4 F#4:4 E4:16 G4:8 A4:8 B4:16')
+g2 = M('B4:4 D5:4 E5:8 G5:8 F#5:4 E5:4 D5:8 B4:8 C5:4 D5:4 E5:8 D5:4 C5:4 B4:4 A4:4 B4:16 D5:8 C5:8 B4:16')
+gc1 = ['Em', 'Em', 'C', 'D', 'Am', 'C', 'B', 'Em']
+gc2 = ['G', 'D', 'C', 'Em', 'C', 'Am', 'B', 'B']
+gg = Song('Gorge', BANK, bpm=138, filter=False)
+gg.add(P(4, chords=['Em', 'C', 'D', 'B'], voice='harpbells', vinst='pizz', drums='roll', bass='root', level=0.35, grow=0.8))
+gg.add(P(8, melody=g1, lead='horn', chords=gc1, voice='echo', vinst='strings', drums='march', bass='root', level=0.6), loop_here=True)
+gg.add(P(8, melody=g2, lead='brass', chords=gc2, voice='harm', vinst='strings', drums='rock', bass='pump', level=0.8))
+gg.add(P(8, melody=g1, lead='strings', chords=gc1, voice='harm', vinst='choir', drums='drive', bass='walk', level=1.0))
+gg.add(P(8, melody=g2, lead='horn', chords=gc2, voice='harm', vinst='pizz', drums='march', bass='root', level=0.65))
+songs['gorge'] = gg; kinds['gorge'] = 'game'
+
 report = []
 for k, s0 in songs.items():
     s = s0.build()

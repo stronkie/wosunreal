@@ -109,6 +109,12 @@ void AStronkieCharacter::ApplyLook()
 	}
 }
 
+void AStronkieCharacter::SetLookColors(const TArray<FLinearColor>& NewColors)
+{
+	LookColors = NewColors;
+	if (HasActorBegunPlay()) ApplyLook();
+}
+
 void AStronkieCharacter::BeginPlay()
 {
 	Super::BeginPlay();

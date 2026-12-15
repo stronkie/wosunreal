@@ -29,6 +29,20 @@
   (shown/hidden by the story), lights, pictures, signs and named spots. A map's old world is swapped for the
   game mode's world.
 
+- 1.5 (2026-12-15) ALIVE SYSTEM - the world never stands still:
+  NPCs: Stronkies breathe, blink, lean, hop, wiggle their ears, glance around and look at you when you come
+  close; people (Lyra ...) turn to look at you and glance around (their idle animation breathes).
+  Nature: grass, lavender, flowers, tree crowns and bunting sway in the wind and bend away when you walk
+  through; clouds drift (their shadows move); birds fly over every 20-40 s; leaves fall; butterflies by day,
+  fireflies at night; snow where it snows; water shimmers; the fountain throws drops and ripples.
+  Light: the sun moves very slowly by day, lanterns flicker, crystals and the Moonflower pulse, stars twinkle,
+  moonlight on the Moonflower. Glow material M_StronkieGlow (made once by OPEN_IN_UNREAL.bat).
+  Sound: ambience loops (birds, wind, crickets, water, cave drips, room, snow wind) fade in and out by place,
+  footsteps on grass / stone / wood / snow, bird calls. Made by Tools/sfx/make_ambience.py.
+  World builder: BeginSway/EndSway, BeginGlow/EndGlow, AddWater, AddFountainJet, AddZone/AddZoneBox,
+  AddPointLight kind (flicker / pulse). AStronkieAlive is spawned by the play and title modes.
+  Also (for Chapter Two, not used yet): chapters in a row, "fly" action, outfits that change ("looks"),
+  Quill-style glasses + satchel, a sleeping beast and a glider as plush shapes.
 # World of Stronkie 2 - changelog
 - 0.4 (2026-12-15) Chapter One Adventure "The Festival of Two Moons": 3D point-and-click, coin game removed.
   Landing Meadow (STARRAVEN, red mushroom), Village Square (fountain, Old Well, Gobbo's stall, festival lanterns +
@@ -37,3 +51,5 @@
   Dance and the first choice (help Lyra find them / stay on Stronkie), saved for Chapter Two. Art from the PC remake
   (portraits, item icons, location cards). New music: garden + Moon Dance. 34 optional TRIBUTES.
 - 1.4b (2026-12-15) UE 5.9: JSON object keys are UE::FSharedString now (FString(*Key)); no local "bHidden" (hides AActor::bHidden).
+- 0.4b (2026-12-15) Alive System in Chapter One (kit 1.5): everything moves and sounds (see kit 1.5).
+  Music per area: meadow, village, garden, library + workshop (indoor), gorge, Crystal Cave; Moon Dance at night.

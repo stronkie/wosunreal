@@ -145,6 +145,19 @@ namespace StronkieAudio
 		return V.Id;
 	}
 
+	void FMixer::SetVoiceVolume(int Id, float Volume, float Pan)
+	{
+		std::lock_guard<std::mutex> G(Lock);
+		for (FVoice& V : Voices)
+		{
+			if (!V.Sample || V.Id != Id) continue;
+			Pan = std::min(1.f, std::max(-1.f, Pan));
+			V.GainL = Volume * std::sqrt(0.5f * (1.f - Pan)) * 1.4142f;
+			V.GainR = Volume * std::sqrt(0.5f * (1.f + Pan)) * 1.4142f;
+			if (V.Sample->Channels == 2) { V.GainL *= 0.7071f; V.GainR *= 0.7071f; }
+		}
+	}
+
 	void FMixer::StopVoice(int Id)
 	{
 		std::lock_guard<std::mutex> G(Lock);

@@ -77,6 +77,17 @@ struct FStronkiePlushLook
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Plush") bool bWaistcoat = false;
 	/** Pointy hat + beard (a garden gnome). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Plush") bool bGnome = false;
+	/** Big round glasses (Quill). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Plush") bool bGlasses = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Plush") FLinearColor GlassesColor = FLinearColor(0.85f, 0.62f, 0.12f);
+	/** Leather satchel on a strap (Quill). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Plush") bool bSatchel = false;
+	/** Eyes closed (sleeping). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Plush") bool bSleeping = false;
+	/** Not a Stronkie: a big sleeping beast lying down (head in front, golden horn). Height = how long it is. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Plush") bool bBeast = false;
+	/** Not a creature at all: a two-seat glider with a sail of festival bunting (for the "fly" action). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Plush") bool bGlider = false;
 };
 
 /** A plush character (Pip, Bix, Gobbo, Zooma ...): idle bounce, turns to face you, ears can glow. */
@@ -92,10 +103,14 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Plush") FStronkiePlushLook Look;
 	UFUNCTION(BlueprintCallable, Category = "Plush") void SetGlow(bool bOn);
-	void FaceTowards(const FVector& Where) { FaceTarget = Where; bFace = true; }
+	void FaceTowards(const FVector& Where) { FaceTarget = Where; bFace = true; FaceHold = 4.f; }
+	/** Where it normally looks (its spot's direction); idle glances go around this. */
+	void SetHomeYaw(float Yaw) { HomeYaw = Yaw; IdleYaw = Yaw; bHomeSet = true; }
 	void Build();
 
 private:
+	void BuildBeast();
+	void BuildGlider();
 	UStaticMeshComponent* Part(int32 Shape, const FVector& Loc, const FVector& Size, const FLinearColor& Col, const FRotator& Rot = FRotator::ZeroRotator, bool bEar = false);
 	UPROPERTY() TObjectPtr<USceneComponent> Root;
 	UPROPERTY() TObjectPtr<USceneComponent> BodyPivot;
@@ -106,6 +121,14 @@ private:
 	float T = 0.f;
 	bool bFace = false, bGlow = false, bBuilt = false;
 	FVector FaceTarget = FVector::ZeroVector;
+	// Alive: blink, look around, look at the player, hop, wiggle ears
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> EyeParts;
+	TArray<FVector> EyeScale;
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> EarParts;
+	TArray<FRotator> EarRot;
+	float FaceHold = 0.f, HomeYaw = 0.f, IdleYaw = 0.f, IdleTimer = 2.f;
+	float BlinkTimer = 2.f, BlinkLeft = 0.f, HopTimer = 8.f, HopLeft = 0.f, EarTimer = 5.f, EarLeft = 0.f;
+	bool bEyesClosed = false, bHomeSet = false;
 };
 
 /** The adventure: runs a story file on top of the kit's play mode (pause, options, DEV menu, saves). */
@@ -121,6 +144,11 @@ public:
 
 	/** Story file in Content/StronkieData/Story/ */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Stronkie") FString StoryFile = TEXT("chapter1.json");
+	/** Chapters (story files) in order. When set, the save decides which one is played ("story.chapter"),
+	 *  ["end", text, "2"] goes on to chapter 2, and tributes are counted over all chapters. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Stronkie") TArray<FString> ChapterFiles;
+	/** Chapter the save is in (1 = first). */
+	UFUNCTION(BlueprintPure, Category = "Stronkie|Adventure") int32 CurrentChapter() const;
 
 	UFUNCTION(BlueprintPure, Category = "Stronkie|Adventure") bool HasFlag(const FString& Flag) const;
 	UFUNCTION(BlueprintCallable, Category = "Stronkie|Adventure") void SetFlag(const FString& Flag, bool bOn = true);
@@ -140,7 +168,7 @@ protected:
 
 private:
 	enum class EVerb : uint8 { Walk, Talk, Look, Use };
-	enum class EWait : uint8 { None, Say, Time, Choice, Card, Walk, Dance };
+	enum class EWait : uint8 { None, Say, Time, Choice, Card, Walk, Dance, Fly };
 	struct FChoice { FString Text; TSharedPtr<FJsonObject> Obj; FString Dlg; FString Key; };
 
 	bool LoadStory();
@@ -180,6 +208,9 @@ private:
 	void UpdateArea(float Dt);
 	void ScanTributes(const TSharedPtr<FJsonValue>& V);
 	void ListTributes();
+	void ApplyLooks();
+	void StepFly(float Dt);
+	void GoToChapter(int32 N);
 
 	mutable TSharedPtr<FJsonObject> Story;
 	TMap<FString, TSharedPtr<FJsonObject>> ItemDefs, HotspotDefs, NpcDefs, Dialogues;
@@ -209,4 +240,11 @@ private:
 	TSharedPtr<SHorizontalBox> InvBox;
 	TSharedPtr<SVerticalBox> ChoiceBox;
 	FString LoadedName;
+	int32 LoadedChapter = 1;
+	int32 NextChapter = 0;
+	TMap<FString, FString> LookNow;
+	TMap<FString, float> HumanHome, HumanGlance, HumanTimer;
+	FVector FlyFrom = FVector::ZeroVector, FlyTo = FVector::ZeroVector;
+	float FlyTime = 0.f, FlyDur = 10.f, FlyHeight = 3000.f;
+	FString FlyPartner, FlyProp, FlySpot;
 };

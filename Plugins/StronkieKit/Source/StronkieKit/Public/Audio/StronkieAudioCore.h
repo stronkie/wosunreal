@@ -44,6 +44,8 @@ namespace StronkieAudio
 		/** Plays a sound effect; returns a voice id (or -1). Pan -1 = left, 0 = centre, 1 = right. */
 		int PlaySample(std::shared_ptr<const FSample> Sample, float Volume, float Pan, float Pitch, bool bLoop, bool bMusicBus = false);
 		void StopVoice(int Id);
+		/** Changes a playing voice's volume and pan (ambience loops fade in and out with this). */
+		void SetVoiceVolume(int Id, float Volume, float Pan = 0.f);
 		void StopAllVoices();
 		bool IsVoicePlaying(int Id);
 

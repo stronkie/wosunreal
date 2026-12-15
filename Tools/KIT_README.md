@@ -1,4 +1,4 @@
-# Stronkie Soft Unreal Kit (v1.4)
+# Stronkie Soft Unreal Kit (v1.5)
 
 The Unreal version of Mark's Godot PC Kit: everything a Stronkie Soft Unreal game needs, so it is
 never rebuilt. Unreal Engine **5.6** (5.5 works too), C++ with Blueprint access.
@@ -67,3 +67,15 @@ The story file (`Content/StronkieData/Story/<file>.json`, made by a script like 
 - Actions: say, give, take, set, unset, medal, tribute, music, sfx, night, day, glow, wait, dialogue, travel, walk,
   card, end, dance.
 - Tributes = optional easter eggs. Never put one in the way of the main story.
+
+## Alive System (kit 1.5)
+Every play level gets an `AStronkieAlive` (clouds, stars, birds, leaves, snow, butterflies, fireflies, ambience,
+footsteps). In your world builder:
+- `BeginSway(deg)` ... `EndSway()` around grass, flowers, tree crowns, flags: they sway and bend away from the player.
+- `BeginGlow(strength, pulse)` ... `EndGlow()` around lantern glass, crystals, magic: shines by itself.
+- `AddWater(...)`, `AddFountainJet(...)` for pools, wells, fountains.
+- `AddPointLight(..., kind)`: 1 = flickers (lanterns, fire), 2 = pulses (crystals).
+- `AddZone("leaves" | "butterflies" | "fireflies" | "snow" | "cave" | "water" | "stone" | "wood", centre, radius)`,
+  `AddZoneBox("indoor" | "wood", centre, half size)` for rooms.
+Plush characters are alive by themselves; people in an adventure look at the player.
+Sounds: `Tools/sfx/make_ambience.py` (amb_*.wav, step_*.wav, bird_*.wav).

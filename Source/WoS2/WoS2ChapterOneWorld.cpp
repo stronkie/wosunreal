@@ -35,14 +35,17 @@ void AWoS2ChapterOneWorld::PurpleTree(const FVector& At, float S)
 	AddCylinder(At + FVector(0, 0, 160 * S), 45 * S, 320 * S, DarkWood);
 	AddCylinder(At + FVector(40 * S, 0, 330 * S), 26 * S, 140 * S, DarkWood, false);
 	const FLinearColor Leaf(0.45f, 0.25f, 0.62f), Leaf2(0.55f, 0.32f, 0.72f);
-	AddSphere(At + FVector(0, 0, 400 * S), FVector(320, 300, 200) * S, Leaf);
+	BeginSway(2.2f);   // the crown moves in the wind
+	AddSphere(At + FVector(0, 0, 400 * S), FVector(320, 300, 200) * S, Leaf, false);
 	AddSphere(At + FVector(110 * S, 60 * S, 450 * S), FVector(220, 200, 150) * S, Leaf2, false);
 	AddSphere(At + FVector(-90 * S, -70 * S, 440 * S), FVector(200, 220, 140) * S, Leaf2, false);
+	EndSway();
 }
 
 void AWoS2ChapterOneWorld::LavenderField(const FVector2D& Min, const FVector2D& Max, float Step, const FVector2D& PathHalf)
 {
 	FRandomStream R(Seed + (int32)Min.X);
+	BeginSway(6.f);
 	for (float X = Min.X; X <= Max.X; X += Step)
 		for (float Y = Min.Y; Y <= Max.Y; Y += Step * 1.25f)
 		{
@@ -51,6 +54,7 @@ void AWoS2ChapterOneWorld::LavenderField(const FVector2D& Min, const FVector2D& 
 			const float S = R.FRandRange(0.8f, 1.2f);
 			AddSphere(P + FVector(0, 0, 28 * S), FVector(90, 70, 60) * S, R.FRand() < 0.5f ? Lavender : Lavender2, false);
 		}
+	EndSway();
 }
 
 void AWoS2ChapterOneWorld::RoundHut(const FVector& At, float Radius, float Height, float DoorYaw, const FLinearColor& W, const FLinearColor& T)
@@ -76,7 +80,10 @@ void AWoS2ChapterOneWorld::Lantern(const FVector& At)
 	AddCylinder(At + FVector(0, 0, 160), 14, 320, DarkWood);
 	AddSphere(At + FVector(0, 0, 330), FVector(38, 38, 46), Warm, false);
 	BeginGroup(TEXT("lantern_lights"));
-	AddPointLight(At + FVector(0, 0, 330), FLinearColor(1.f, 0.7f, 0.35f), 220.f, 1400.f);
+	BeginGlow(2.5f, 0.12f);
+	AddSphere(At + FVector(0, 0, 330), FVector(40, 40, 48), FLinearColor(1.f, 0.72f, 0.35f), false);
+	EndGlow();
+	AddPointLight(At + FVector(0, 0, 330), FLinearColor(1.f, 0.7f, 0.35f), 220.f, 1400.f, 1);   // flickers
 	EndGroup();
 }
 
@@ -86,6 +93,7 @@ void AWoS2ChapterOneWorld::Bunting(const FVector& A, const FVector& B, int32 Fla
 		FLinearColor(0.15f, 0.45f, 0.95f), FLinearColor(0.85f, 0.3f, 0.75f), FLinearColor(0.2f, 0.85f, 0.85f) };
 	const FVector D = B - A;
 	AddBox((A + B) / 2 - FVector(0, 0, 25), FVector(D.Size(), 2, 2), DarkWood, D.Rotation(), false);
+	BeginSway(9.f);
 	for (int32 i = 1; i < Flags; ++i)
 	{
 		const float T = (float)i / Flags;
@@ -93,6 +101,7 @@ void AWoS2ChapterOneWorld::Bunting(const FVector& A, const FVector& B, int32 Fla
 		const FVector P = A + D * T - FVector(0, 0, 25 + Sag + 28);
 		AddCone(P, 42, 56, Cols[i % 6], false);   // little flag (a flat triangle)
 	}
+	EndSway();
 }
 
 void AWoS2ChapterOneWorld::Room(const FVector& C, float SX, float SY, float H, const FLinearColor& Wall, const FLinearColor& Floor)
@@ -103,7 +112,9 @@ void AWoS2ChapterOneWorld::Room(const FVector& C, float SX, float SY, float H, c
 	AddBox(C + FVector(0, -SY / 2 - 10, H / 2), FVector(SX + 40, 20, H), Wall);
 	AddBox(C + FVector(SX / 2 + 10, 0, H / 2), FVector(20, SY, H), Wall);
 	AddBox(C + FVector(-SX / 2 - 10, 0, H / 2), FVector(20, SY, H), Wall);
-	AddPointLight(C + FVector(0, 0, H - 60), FLinearColor(1.f, 0.82f, 0.6f), 400.f, FMath::Max(SX, SY) * 1.4f);
+	AddPointLight(C + FVector(0, 0, H - 60), FLinearColor(1.f, 0.82f, 0.6f), 400.f, FMath::Max(SX, SY) * 1.4f, 1);   // a candle-warm room light
+	AddZoneBox(TEXT("indoor"), C + FVector(0, 0, H / 2), FVector(SX / 2 + 100, SY / 2 + 100, H));
+	AddZoneBox(TEXT("wood"), C + FVector(0, 0, H / 2), FVector(SX / 2 + 100, SY / 2 + 100, H));
 }
 
 // ----------------------------------------------------------------- the land
@@ -172,6 +183,9 @@ void AWoS2ChapterOneWorld::Meadow()
 	EndGroup();
 	Spot(TEXT("kickstart_disk"), -8100, -700, 40);
 	Spot(TEXT("meadow_c"), -9000, 0);
+	AddZone(TEXT("leaves"), FVector(-9000, 0, 0), 5200);
+	AddZone(TEXT("butterflies"), FVector(-9000, 0, 0), 4200);
+	AddZone(TEXT("fireflies"), FVector(-9000, 0, 0), 4400);
 	Spot(TEXT("meadow_start"), -9600, 0, 0, 0);
 	Spot(TEXT("pip_meadow"), -9300, 420, 0, -90);
 }
@@ -183,10 +197,12 @@ void AWoS2ChapterOneWorld::Square()
 	LavenderField(FVector2D(2400, -5200), FVector2D(5200, -2200), 200.f, FVector2D(0, 0));
 	// fountain
 	AddCylinder(FVector(0, 0, 35), 520, 70, Stone);
-	AddCylinder(FVector(0, 0, 62), 460, 20, Water, false);
+	AddWater(FVector(0, 0, 67), 460, Water, 10);
 	AddCylinder(FVector(0, 0, 140), 60, 220, Stone);
 	AddCylinder(FVector(0, 0, 245), 200, 26, Stone);
-	AddSphere(FVector(0, 0, 300), FVector(26, 26, 90), FLinearColor(0.6f, 0.8f, 1.f), false);
+	AddWater(FVector(0, 0, 259), 170, Water, 4);
+	AddSphere(FVector(0, 0, 290), FVector(18, 18, 60), FLinearColor(0.6f, 0.8f, 1.f), false);
+	AddFountainJet(FVector(0, 0, 320), 230, 72, FLinearColor(0.7f, 0.85f, 1.f));
 	// round thatched huts: Elder Zooma (north-west), Bix's workshop (north-east), others
 	RoundHut(FVector(-1500, 2700, 0), 420, 380, -80.f, Wood, Thatch);
 	RoundHut(FVector(1500, 2700, 0), 380, 340, -100.f, Wood, Thatch);
@@ -200,7 +216,7 @@ void AWoS2ChapterOneWorld::Square()
 	// the Old Well with its little roof
 	const FVector W(-1300, 900, 0);
 	AddCylinder(W + FVector(0, 0, 50), 220, 100, Stone);
-	AddCylinder(W + FVector(0, 0, 96), 170, 12, FLinearColor(0.05f, 0.08f, 0.15f), false);
+	AddWater(W + FVector(0, 0, 96), 170, FLinearColor(0.05f, 0.1f, 0.2f), 12);
 	for (int32 s = -1; s <= 1; s += 2) AddBox(W + FVector(0, s * 100, 150), FVector(14, 14, 300), DarkWood);
 	AddBox(W + FVector(0, 0, 255), FVector(14, 220, 14), DarkWood, FRotator::ZeroRotator, false);
 	AddBox(W + FVector(-50, 0, 320), FVector(120, 260, 10), Thatch, FRotator(30, 0, 0), false);
@@ -236,13 +252,22 @@ void AWoS2ChapterOneWorld::Square()
 		Lantern(A);
 		Bunting(A + FVector(0, 0, 330), B + FVector(0, 0, 330), 9);
 	}
-	// flowers along the huts
+	// flowers along the huts (they sway)
+	BeginSway(7.f);
 	for (int32 i = 0; i < 40; ++i)
 	{
 		const FVector F = FRotator(0, i * 9.f, 0).RotateVector(FVector(2050, 0, 18));
 		const FLinearColor C = (i % 3 == 0) ? FLinearColor(0.95f, 0.4f, 0.6f) : (i % 3 == 1 ? FLinearColor(1.f, 0.85f, 0.25f) : FLinearColor(0.95f, 0.95f, 1.f));
 		AddSphere(F, FVector(30, 30, 24), C, false);
 	}
+	EndSway();
+	// Alive zones: leaves fall, fireflies at night, water sounds, cobble steps
+	AddZone(TEXT("leaves"), FVector(0, 0, 0), 4600);
+	AddZone(TEXT("fireflies"), FVector(0, 0, 0), 4000);
+	AddZone(TEXT("butterflies"), FVector(0, 0, 0), 2600);
+	AddZone(TEXT("water"), FVector(0, 0, 0), 1500);
+	AddZone(TEXT("water"), FVector(-1300, 900, 0), 700);
+	AddZone(TEXT("stone"), FVector(0, 0, 0), 1950);
 	// the White Rabbit's pocket watch on the cobbles
 	BeginGroup(TEXT("pocket_watch"));
 	AddCylinder(FVector(-700, -1450, 4), 30, 6, FLinearColor(0.95f, 0.75f, 0.2f), false);
@@ -277,8 +302,10 @@ void AWoS2ChapterOneWorld::Garden()
 	{
 		const FVector BC = C + FRotator(0, 45.f + b * 90.f, 0).RotateVector(FVector(1100, 0, 0));
 		AddCylinder(BC + FVector(0, 0, 8), 520, 16, FLinearColor(0.25f, 0.16f, 0.09f));
+		BeginSway(8.f);
 		for (int32 i = 0; i < 22; ++i)
 			AddSphere(BC + FRotator(0, i * 37.f, 0).RotateVector(FVector(40 + (i % 5) * 45, 0, 30)), FVector(34, 34, 28), Fl[(i + b) % 4], false);
+		EndSway();
 	}
 	// the Great Moonflower: closed blue bud ... or blooming and glowing like a little moon
 	const FVector M = C + FVector(0, 250, 0);
@@ -292,9 +319,18 @@ void AWoS2ChapterOneWorld::Garden()
 	BeginGroup(TEXT("moonflower_open"));
 	for (int32 i = 0; i < 8; ++i)
 		AddSphere(M + FVector(0, 0, 360) + FRotator(0, i * 45.f, 0).RotateVector(FVector(95, 0, 0)), FVector(150, 60, 30), FLinearColor(0.8f, 0.9f, 1.f), false);
+	BeginGlow(3.f, 0.25f);
 	AddSphere(M + FVector(0, 0, 370), FVector(80, 80, 60), FLinearColor(1.f, 0.97f, 0.75f), false);
-	AddPointLight(M + FVector(0, 0, 400), FLinearColor(0.75f, 0.85f, 1.f), 900.f, 2200.f);
+	EndGlow();
+	AddPointLight(M + FVector(0, 0, 400), FLinearColor(0.75f, 0.85f, 1.f), 900.f, 2200.f, 2);   // pulses like a little moon
 	EndGroup();
+	// moonlight on the Moonflower at night
+	BeginGroup(TEXT("lantern_lights"));
+	AddPointLight(M + FVector(-300, -300, 1400), FLinearColor(0.6f, 0.7f, 1.f), 600.f, 2600.f);
+	EndGroup();
+	AddZone(TEXT("leaves"), C, 3200);
+	AddZone(TEXT("butterflies"), C, 2600);
+	AddZone(TEXT("fireflies"), C, 2800);
 	Spot(TEXT("moonflower"), M.X, M.Y, 300);
 	Spot(TEXT("moonflower_stand"), M.X, M.Y - 380, 0, 90);
 	// the travelling gnome, a standing stone, the Sierra sign, a clover
@@ -358,17 +394,24 @@ void AWoS2ChapterOneWorld::GorgeAndCave()
 	for (int32 i = 0; i < 9; ++i)
 	{
 		const FVector P = C + FRotator(0, 40.f * i + 15.f, 0).RotateVector(FVector(1050, 0, 60));
+		BeginGlow(1.6f, 0.35f);
 		AddCone(P, 70, 160, CrystalCol[i % 4], false);
 		AddCone(P + FVector(40, 30, -20), 45, 100, CrystalCol[(i + 1) % 4], false);
-		AddPointLight(P + FVector(0, 0, 80), CrystalCol[i % 4], 160.f, 900.f);
+		EndGlow();
+		AddPointLight(P + FVector(0, 0, 80), CrystalCol[i % 4], 160.f, 900.f, 2);
 	}
 	BeginGroup(TEXT("crystal_loose"));
+	BeginGlow(2.2f, 0.4f);
 	AddCone(C + FVector(-200, 500, 50), 60, 110, FLinearColor(0.4f, 0.75f, 1.f), false);
-	AddPointLight(C + FVector(-200, 500, 120), FLinearColor(0.4f, 0.75f, 1.f), 250.f, 700.f);
+	EndGlow();
+	AddPointLight(C + FVector(-200, 500, 120), FLinearColor(0.4f, 0.75f, 1.f), 250.f, 700.f, 2);
 	EndGroup();
+	AddZone(TEXT("cave"), C, 3300);
 	Spot(TEXT("crystal_loose"), C.X - 200, 500, 80);
 	BeginGroup(TEXT("crystal_little"));
+	BeginGlow(2.f, 0.4f);
 	AddCone(C + FVector(700, -1050, 150), 30, 60, FLinearColor(0.45f, 0.65f, 1.f), false);
+	EndGlow();
 	EndGroup();
 	Spot(TEXT("crystal_little"), C.X + 700, -1000, 150);
 	// a pixel painting on the cave wall (rainbow stripes and a sun)

@@ -12,6 +12,7 @@
 #include "Player/StronkiePlayerController.h"
 #include "Player/StronkieCharacter.h"
 #include "World/StronkieWorld.h"
+#include "World/StronkieAlive.h"
 #include "StronkieKit.h"
 #include "Game/StronkieIntro.h"
 #include "EngineUtils.h"
@@ -84,6 +85,17 @@ AStronkieSky* AStronkieGameModeBase::FindOrSpawnSky()
 	return GetWorld()->SpawnActor<AStronkieSky>();
 }
 
+AStronkieAlive* AStronkieGameModeBase::SpawnAlive(AStronkieWorldBuilder* World, bool bSound)
+{
+	AStronkieAlive* A = GetWorld()->SpawnActorDeferred<AStronkieAlive>(AStronkieAlive::StaticClass(), FTransform::Identity, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	if (!A) return nullptr;
+	A->Scene = World;
+	A->bAmbience = bSound;
+	A->bFootsteps = bSound;
+	A->FinishSpawning(FTransform::Identity);
+	return A;
+}
+
 AStronkieWorldBuilder* AStronkieGameModeBase::FindOrSpawnWorld(TSubclassOf<AStronkieWorldBuilder> Class)
 {
 	TActorIterator<AStronkieWorldBuilder> It(GetWorld());
@@ -139,7 +151,7 @@ void AStronkieTitleGameMode::BeginPlay()
 	if (!K) return;
 	K->GetSave()->Load();   // what is on disk now (hi-scores, medals, progress)
 	FindOrSpawnSky();
-	FindOrSpawnWorld(SceneClass);
+	SpawnAlive(FindOrSpawnWorld(SceneClass), false);
 	// Mark stands on the square + a few coins: nice on the title, and their shaders get
 	// compiled now (behind the intro / loading screen), so the game itself does not stutter.
 	{
@@ -308,6 +320,7 @@ void AStronkiePlayGameMode::BeginPlay()
 	if (!K) return;
 	FindOrSpawnSky();
 	Scene = FindOrSpawnWorld(WorldClass);
+	SpawnAlive(Scene, true);
 	SpawnPlayers();
 	SpawnPickups();
 	BuildHud();

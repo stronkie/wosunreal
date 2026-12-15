@@ -13,6 +13,7 @@
 #include "StronkieKit.h"
 #include "Components/SphereComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Misc/App.h"
 #include "Components/StaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -22,6 +23,7 @@
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
+#include "GameFramework/Pawn.h"
 #include "ImageUtils.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -127,7 +129,7 @@ UStaticMeshComponent* AStronkiePlush::Part(int32 Shape, const FVector& Loc, cons
 	UMaterialInstanceDynamic* MI = UMaterialInstanceDynamic::Create(Mat, this);
 	MI->SetVectorParameterValue(TEXT("Color"), Col);
 	C->SetMaterial(0, MI);
-	if (bEar) EarMats.Add(MI);
+	if (bEar) { EarMats.Add(MI); EarParts.Add(C); EarRot.Add(Rot); }
 	C->RegisterComponent();
 	Parts.Add(C);
 	return C;
@@ -137,6 +139,8 @@ void AStronkiePlush::Build()
 {
 	if (bBuilt || !Mat) return;
 	bBuilt = true;
+	if (Look.bBeast) { BuildBeast(); return; }
+	if (Look.bGlider) { BuildGlider(); return; }
 	const float H = Look.Height;
 	const float W = H * 0.72f;
 	const FLinearColor Dark(0.03f, 0.025f, 0.02f), White(0.97f, 0.97f, 0.97f), Brass(0.78f, 0.58f, 0.22f);
@@ -164,14 +168,34 @@ void AStronkiePlush::Build()
 	for (int32 s = -1; s <= 1; s += 2)
 	{
 		const FVector E = EyeC + FVector(0, s * ES * 0.62f, 0);
-		Part(2, E, FVector(ES * 0.5f, ES, ES), White);
-		Part(2, E + FVector(ES * 0.2f, 0, 0), FVector(ES * 0.3f, ES * 0.66f, ES * 0.7f), FLinearColor(0.2f, 0.12f, 0.05f));
-		Part(2, E + FVector(ES * 0.3f, 0, 0), FVector(ES * 0.2f, ES * 0.4f, ES * 0.42f), Dark);
-		Part(2, E + FVector(ES * 0.38f, -ES * 0.12f, ES * 0.16f), FVector(ES * 0.08f, ES * 0.14f, ES * 0.14f), White);
+		if (Look.bSleeping)
+		{
+			Part(2, E + FVector(ES * 0.2f, 0, 0), FVector(ES * 0.3f, ES * 0.8f, ES * 0.12f), Dark);   // closed eye
+			continue;
+		}
+		for (UStaticMeshComponent* EP : {
+			Part(2, E, FVector(ES * 0.5f, ES, ES), White),
+			Part(2, E + FVector(ES * 0.2f, 0, 0), FVector(ES * 0.3f, ES * 0.66f, ES * 0.7f), FLinearColor(0.2f, 0.12f, 0.05f)),
+			Part(2, E + FVector(ES * 0.3f, 0, 0), FVector(ES * 0.2f, ES * 0.4f, ES * 0.42f), Dark),
+			Part(2, E + FVector(ES * 0.38f, -ES * 0.12f, ES * 0.16f), FVector(ES * 0.08f, ES * 0.14f, ES * 0.14f), White) })
+		{
+			EyeParts.Add(EP); EyeScale.Add(EP->GetRelativeScale3D());
+		}
 		if (Look.bGoggles)
 			Part(1, E + FVector(ES * 0.1f, 0, 0), FVector(ES * 1.22f, ES * 1.22f, ES * 0.5f), Brass, FRotator(90, 0, 0));
 	}
 	if (Look.bGoggles) Part(1, EyeC + FVector(-W * 0.3f, 0, 0), FVector(W * 1.02f, W * 0.96f, ES * 0.35f), FLinearColor(0.3f, 0.17f, 0.08f));
+	if (Look.bGlasses)
+	{
+		// thick round frames + a little bridge
+		for (int32 s = -1; s <= 1; s += 2)
+		{
+			const FVector E = EyeC + FVector(ES * 0.42f, s * ES * 0.66f, 0);
+			Part(1, E, FVector(ES * 1.35f, ES * 1.35f, ES * 0.22f), Look.GlassesColor, FRotator(90, 0, 0));
+			Part(1, E + FVector(ES * 0.04f, 0, 0), FVector(ES * 1.1f, ES * 1.1f, ES * 0.24f), FLinearColor(0.75f, 0.85f, 0.95f) * 0.6f, FRotator(90, 0, 0));
+		}
+		Part(0, EyeC + FVector(ES * 0.45f, 0, ES * 0.1f), FVector(ES * 0.12f, ES * 0.3f, ES * 0.1f), Look.GlassesColor);
+	}
 	// smile
 	Part(2, EyeC + FVector(ES * 0.05f, 0, -ES * 1.05f), FVector(ES * 0.3f, ES * 0.9f, ES * 0.22f), FLinearColor(0.12f, 0.06f, 0.08f));
 
@@ -220,6 +244,55 @@ void AStronkiePlush::Build()
 	}
 	if (Look.bStick)
 		Part(1, FVector(W * 0.2f, W * 0.62f, H * 0.5f), FVector(H * 0.05f, H * 0.05f, H * 1.0f), FLinearColor(0.35f, 0.2f, 0.08f), FRotator(0, 0, -6));
+	if (Look.bSatchel)
+	{
+		const FLinearColor Leather(0.42f, 0.24f, 0.1f);
+		Part(1, FVector(0, 0, BodyH * 0.55f + H * 0.05f), FVector(W * 1.0f, W * 0.94f, H * 0.035f), Leather, FRotator(0, 0, 32));   // strap
+		Part(0, FVector(W * 0.05f, -W * 0.48f, BodyH * 0.3f + H * 0.05f), FVector(W * 0.42f, W * 0.14f, W * 0.34f), Leather);     // bag
+		Part(0, FVector(W * 0.05f, -W * 0.56f, BodyH * 0.38f + H * 0.05f), FVector(W * 0.42f, W * 0.04f, W * 0.18f), Leather * 0.8f); // flap
+	}
+}
+
+void AStronkiePlush::BuildBeast()
+{
+	// a big sleeping beast lying down, head on its paws in front (+X), a golden horn. Height = its length.
+	const float L = Look.Height;
+	const FLinearColor Body = Look.Body, Belly = Look.Belly, Dark(0.05f, 0.05f, 0.06f), Gold(0.85f, 0.65f, 0.2f);
+	Part(2, FVector(-L * 0.08f, 0, L * 0.2f), FVector(L * 0.82f, L * 0.56f, L * 0.42f), Body);           // back
+	Part(2, FVector(-L * 0.5f, L * 0.1f, L * 0.1f), FVector(L * 0.36f, L * 0.18f, L * 0.16f), Body);      // tail curled
+	for (int32 s = -1; s <= 1; s += 2)
+	{
+		Part(2, FVector(L * 0.3f, s * L * 0.16f, L * 0.05f), FVector(L * 0.3f, L * 0.13f, L * 0.1f), Belly); // front paws
+		Part(2, FVector(-L * 0.28f, s * L * 0.22f, L * 0.07f), FVector(L * 0.24f, L * 0.14f, L * 0.12f), Body); // back paws
+	}
+	const FVector HC(L * 0.42f, 0, L * 0.15f);
+	Part(2, HC, FVector(L * 0.3f, L * 0.3f, L * 0.24f), Body);                                             // head on the paws
+	Part(2, HC + FVector(L * 0.12f, 0, -L * 0.04f), FVector(L * 0.14f, L * 0.16f, L * 0.1f), Belly);       // snout
+	for (int32 s = -1; s <= 1; s += 2)
+	{
+		Part(2, HC + FVector(L * 0.11f, s * L * 0.07f, L * 0.05f), FVector(L * 0.02f, L * 0.07f, L * 0.012f), Dark);  // closed eyes
+		Part(2, HC + FVector(-L * 0.05f, s * L * 0.12f, L * 0.1f), FVector(L * 0.06f, L * 0.04f, L * 0.08f), Body);   // little ears
+	}
+	Part(3, HC + FVector(L * 0.02f, 0, L * 0.17f), FVector(L * 0.06f, L * 0.06f, L * 0.16f), Gold, FRotator(-18, 0, 0)); // horn
+}
+
+void AStronkiePlush::BuildGlider()
+{
+	// Glider Mark Two: two seats, long wings, and a sail made of festival bunting
+	const FLinearColor Wood(0.5f, 0.32f, 0.15f), Cloth(0.92f, 0.88f, 0.78f), Brass(0.78f, 0.58f, 0.22f);
+	const FLinearColor Flags[6] = { FLinearColor(0.9f, 0.15f, 0.15f), FLinearColor(1.f, 0.75f, 0.1f), FLinearColor(0.15f, 0.65f, 0.25f),
+		FLinearColor(0.15f, 0.45f, 0.95f), FLinearColor(0.85f, 0.3f, 0.75f), FLinearColor(0.2f, 0.85f, 0.85f) };
+	Part(2, FVector(0, 0, 40), FVector(420, 95, 70), Wood);                                // body (a boat with wings)
+	Part(2, FVector(10, 0, 62), FVector(300, 70, 30), FLinearColor(0.2f, 0.12f, 0.06f));   // the two seats
+	Part(3, FVector(250, 0, 45), FVector(70, 70, 120), Brass, FRotator(-90, 0, 0));        // nose
+	Part(0, FVector(0, 0, 150), FVector(110, 980, 8), Cloth);                              // wing
+	for (int32 i = 0; i < 9; ++i)
+		Part(0, FVector(-20, -440 + i * 110, 152), FVector(70, 100, 9), Flags[i % 6]);     // bunting sail on the wing
+	for (int32 s = -1; s <= 1; s += 2)
+		Part(1, FVector(0, s * 120, 95), FVector(8, 8, 110), Wood, FRotator(0, 0, s * 20)); // struts
+	Part(0, FVector(-230, 0, 70), FVector(60, 260, 6), Cloth);                             // tail
+	Part(0, FVector(-240, 0, 110), FVector(50, 6, 80), Flags[0]);                          // fin
+	Part(1, FVector(60, 0, 75), FVector(22, 22, 14), Brass);                               // the cup holder
 }
 
 void AStronkiePlush::BeginPlay()
@@ -227,6 +300,8 @@ void AStronkiePlush::BeginPlay()
 	Super::BeginPlay();
 	Build();
 	T = FMath::FRand() * 10.f;
+	if (!bHomeSet) { HomeYaw = IdleYaw = GetActorRotation().Yaw; }
+	BlinkTimer = FMath::FRandRange(1.f, 4.f); HopTimer = FMath::FRandRange(6.f, 14.f); EarTimer = FMath::FRandRange(3.f, 9.f);
 }
 
 void AStronkiePlush::SetGlow(bool bOn)
@@ -240,22 +315,55 @@ void AStronkiePlush::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 	T += DeltaTime;
-	// soft idle bounce, like a plush toy breathing
-	const float S = 1.f + 0.025f * FMath::Sin(T * 2.6f);
+	// soft idle bounce, like a plush toy breathing (slow and deep for a sleeping beast, none for a glider)
+	const float S = Look.bGlider ? 1.f : (Look.bBeast ? 1.f + 0.04f * FMath::Sin(T * 1.1f) : 1.f + 0.025f * FMath::Sin(T * 2.6f));
 	BodyPivot->SetRelativeScale3D(FVector(1.f / FMath::Sqrt(S), 1.f / FMath::Sqrt(S), S));
 	if (bGlow)
 		for (UMaterialInstanceDynamic* M : EarMats)
 			if (M) M->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.5f, 0.9f, 1.f) * (1.6f + 0.6f * FMath::Sin(T * 5.f)));
-	if (bFace)
+	if (Look.bGlider || Look.bBeast || IsHidden()) return;
+
+	// --- Alive: weight shift (a slow lean), sometimes a little hop, ears wiggle, eyes blink
+	const float H = Look.Height;
+	float HopZ = 0.f;
+	HopTimer -= DeltaTime;
+	if (HopTimer <= 0.f) { HopLeft = 0.42f; HopTimer = FMath::FRandRange(7.f, 15.f); }
+	if (HopLeft > 0.f) { HopLeft -= DeltaTime; HopZ = H * 0.1f * FMath::Sin(PI * FMath::Clamp(1.f - HopLeft / 0.42f, 0.f, 1.f)); }
+	BodyPivot->SetRelativeLocationAndRotation(FVector(0.f, 0.f, HopZ), FRotator(1.5f * FMath::Sin(T * 0.45f), 0.f, 2.6f * FMath::Sin(T * 0.6f)));
+	EarTimer -= DeltaTime;
+	if (EarTimer <= 0.f) { EarLeft = 0.9f; EarTimer = FMath::FRandRange(4.f, 10.f); }
+	if (EarLeft > 0.f || EarParts.Num() == 0)
 	{
-		FVector D = FaceTarget - GetActorLocation(); D.Z = 0.f;
-		if (D.SizeSquared() > 1.f)
-		{
-			const float Want = D.Rotation().Yaw;
-			const FRotator R = GetActorRotation();
-			SetActorRotation(FRotator(0.f, FMath::FixedTurn(R.Yaw, Want, 240.f * DeltaTime), 0.f));
-		}
+		EarLeft -= DeltaTime;
+		const float W = EarLeft > 0.f ? 12.f * FMath::Sin(T * 22.f) * EarLeft : 0.f;
+		for (int32 i = 0; i < EarParts.Num(); ++i)
+			if (EarParts[i] && EarRot.IsValidIndex(i)) EarParts[i]->SetRelativeRotation(EarRot[i] + FRotator(0.f, 0.f, W));
 	}
+	BlinkTimer -= DeltaTime;
+	if (BlinkTimer <= 0.f) { BlinkLeft = 0.14f; BlinkTimer = FMath::FRandRange(2.f, 5.5f); }
+	if (BlinkLeft > 0.f) BlinkLeft -= DeltaTime;
+	const bool bClose = BlinkLeft > 0.f && !Look.bSleeping;
+	if (bClose != bEyesClosed)
+	{
+		bEyesClosed = bClose;
+		for (int32 i = 0; i < EyeParts.Num(); ++i)
+			if (EyeParts[i]) EyeParts[i]->SetRelativeScale3D(bClose ? EyeScale[i] * FVector(1.f, 1.f, 0.1f) : EyeScale[i]);
+	}
+
+	// --- Alive: look at the player when close, glance around when not, talk = face the speaker
+	float Want = IdleYaw;
+	const APawn* Pl = UGameplayStatics::GetPlayerPawn(this, 0);
+	if (FaceHold > 0.f && bFace) { FaceHold -= DeltaTime; const FVector D = FaceTarget - GetActorLocation(); if (D.SizeSquared2D() > 1.f) Want = D.Rotation().Yaw; }
+	else if (Pl && FVector::DistSquared2D(Pl->GetActorLocation(), GetActorLocation()) < 520.f * 520.f && !Look.bSleeping)
+		Want = (Pl->GetActorLocation() - GetActorLocation()).Rotation().Yaw;
+	else
+	{
+		IdleTimer -= DeltaTime;
+		if (IdleTimer <= 0.f) { IdleYaw = HomeYaw + FMath::FRandRange(-40.f, 40.f); IdleTimer = FMath::FRandRange(2.5f, 6.f); }
+		Want = IdleYaw;
+	}
+	const FRotator R = GetActorRotation();
+	SetActorRotation(FRotator(0.f, FMath::FixedTurn(R.Yaw, Want, 150.f * DeltaTime), 0.f));
 }
 
 // ======================================================================= adventure: story file
@@ -266,6 +374,11 @@ AStronkieAdventureGameMode::AStronkieAdventureGameMode()
 
 bool AStronkieAdventureGameMode::LoadStory()
 {
+	if (ChapterFiles.Num() > 0)
+	{
+		LoadedChapter = FMath::Clamp(CurrentChapter(), 1, ChapterFiles.Num());
+		StoryFile = ChapterFiles[LoadedChapter - 1];
+	}
 	if (Story.IsValid() && LoadedName == StoryFile) return true;
 	const FString Path = FPaths::ProjectContentDir() / TEXT("StronkieData/Story") / StoryFile;
 	FString Text;
@@ -298,9 +411,40 @@ bool AStronkieAdventureGameMode::LoadStory()
 			if (H.IsValid()) HotspotDefs.Add(JField(H, TEXT("id")), H);
 		}
 	ScanTributes(MakeShared<FJsonValueObject>(Story));
+	// tributes are counted over the whole game: every chapter's file
+	for (const FString& Other : ChapterFiles)
+	{
+		if (Other == StoryFile) continue;
+		FString OtherText;
+		TSharedPtr<FJsonObject> OtherObj;
+		if (FFileHelper::LoadFileToString(OtherText, *(FPaths::ProjectContentDir() / TEXT("StronkieData/Story") / Other)) &&
+			FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(OtherText), OtherObj) && OtherObj.IsValid())
+			ScanTributes(MakeShared<FJsonValueObject>(OtherObj));
+	}
 	UE_LOG(LogStronkie, Log, TEXT("Story %s: %d items, %d hotspots, %d characters, %d dialogues, %d tributes"),
 		*StoryFile, ItemDefs.Num(), HotspotDefs.Num(), NpcDefs.Num(), Dialogues.Num(), TributeIds.Num());
 	return true;
+}
+
+int32 AStronkieAdventureGameMode::CurrentChapter() const
+{
+	UStronkieSubsystem* K = Kit();
+	if (!K || K->bNewGame) return 1;
+	int32 N = K->GetSave()->GetProgress(TEXT("story.chapter"));
+	if (N <= 0) N = K->GetSave()->GetProgress(TEXT("story.chapter_done")) > 0 ? 2 : 1;   // saves from before chapters
+	return N;
+}
+
+void AStronkieAdventureGameMode::GoToChapter(int32 N)
+{
+	UStronkieSubsystem* K = Kit();
+	if (!K) return;
+	K->GetSave()->SetProgress(TEXT("story.chapter"), FMath::Max(1, N), false);
+	K->GetSave()->Data.StorySpot.Reset();
+	K->GetSave()->Save();
+	K->bNewGame = false;
+	Queue.Reset();
+	K->StartGame();
 }
 
 void AStronkieAdventureGameMode::ScanTributes(const TSharedPtr<FJsonValue>& V)
@@ -492,9 +636,12 @@ void AStronkieAdventureGameMode::RefreshWorld()
 			float Z = 0.f;
 			if (AStronkieCharacter* C = Cast<AStronkieCharacter>(A)) Z = 92.f * C->GetActorScale3D().Z;
 			A->SetActorLocationAndRotation(T.GetLocation() + FVector(0, 0, Z), T.Rotator());
+			if (AStronkiePlush* PL = Cast<AStronkiePlush>(A)) PL->SetHomeYaw(T.Rotator().Yaw);
+			HumanHome.Add(P.Key, T.Rotator().Yaw);
 		}
 	}
 	ApplyNight(HasFlag(TEXT("night")));
+	ApplyLooks();
 }
 
 void AStronkieAdventureGameMode::ApplyNight(bool bNight)
@@ -580,6 +727,13 @@ void AStronkieAdventureGameMode::SpawnStoryActors()
 				if ((*L)->TryGetBoolField(TEXT("bunny_head"), B)) PL->Look.bBunnyHead = B;
 				if ((*L)->TryGetBoolField(TEXT("waistcoat"), B)) PL->Look.bWaistcoat = B;
 				if ((*L)->TryGetBoolField(TEXT("gnome"), B)) PL->Look.bGnome = B;
+				if ((*L)->TryGetBoolField(TEXT("glasses"), B)) PL->Look.bGlasses = B;
+				if ((*L)->TryGetArrayField(TEXT("glasses_color"), CA)) PL->Look.GlassesColor = JColor(*CA);
+				if ((*L)->TryGetBoolField(TEXT("satchel"), B)) PL->Look.bSatchel = B;
+				if ((*L)->TryGetBoolField(TEXT("sleeping"), B)) PL->Look.bSleeping = B;
+				if ((*L)->TryGetBoolField(TEXT("beast"), B)) PL->Look.bBeast = B;
+				if ((*L)->TryGetBoolField(TEXT("glider"), B)) PL->Look.bGlider = B;
+				if ((*L)->TryGetArrayField(TEXT("ear_inner"), CA)) PL->Look.EarInner = JColor(*CA);
 			}
 			PL->FinishSpawning(Hidden);
 			PL->Build();
@@ -642,13 +796,18 @@ void AStronkieAdventureGameMode::BeginPlay()
 	K->bAdventureCursor = true;
 	bStartIntro = bNew;
 	K->bNewGame = false;   // a restart from the pause menu continues
-	if (bNew && Story.IsValid())
+	// a chapter's start actions run once: chapter 1 on NEW GAME, later chapters the first time you get there
+	const FString StartFlag = FString::Printf(TEXT("chapter%d_started"), LoadedChapter);
+	const bool bRunStart = Story.IsValid() && (LoadedChapter <= 1 ? bNew : !HasFlag(StartFlag));
+	if (Story.IsValid()) K->GetSave()->SetProgress(TEXT("story.") + StartFlag, 1);
+	if (bRunStart)
 	{
 		const TSharedPtr<FJsonObject>* Start = nullptr;
 		const TArray<TSharedPtr<FJsonValue>>* Do = nullptr;
 		if (Story->TryGetObjectField(TEXT("start"), Start) && (*Start)->TryGetArrayField(TEXT("do"), Do)) Enqueue(*Do);
 	}
 	RebuildInventory();
+	RefreshWorld();
 }
 
 AStronkieCharacter* AStronkieAdventureGameMode::Player() const
@@ -696,6 +855,28 @@ void AStronkieAdventureGameMode::Tick(float DeltaSeconds)
 
 	// --- the story runs
 	StepQueue(Dt);
+
+	// --- Alive: people (Lyra ...) look at you when you come close, and glance around when you don't
+	if (P && Wait != EWait::Dance && Wait != EWait::Fly)
+		for (const auto& NP : Npcs)
+		{
+			AStronkieCharacter* Ch = Cast<AStronkieCharacter>(NP.Value.Get());
+			if (!Ch || Ch->IsHidden()) continue;
+			float& Glance = HumanGlance.FindOrAdd(NP.Key);
+			float& Timer = HumanTimer.FindOrAdd(NP.Key);
+			const float Home = HumanHome.FindRef(NP.Key);
+			float Want;
+			const FVector D = P->GetActorLocation() - Ch->GetActorLocation();
+			if (D.SizeSquared2D() < 560.f * 560.f) Want = D.Rotation().Yaw;
+			else
+			{
+				Timer -= Dt;
+				if (Timer <= 0.f) { Glance = Home + FMath::FRandRange(-45.f, 45.f); Timer = FMath::FRandRange(3.f, 7.f); }
+				Want = Glance;
+			}
+			const FRotator R = Ch->GetActorRotation();
+			Ch->SetActorRotation(FRotator(0.f, FMath::FixedTurn(R.Yaw, Want, 110.f * Dt), 0.f));
+		}
 
 	// --- mouse: hover, click
 	APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0);
@@ -998,6 +1179,7 @@ void AStronkieAdventureGameMode::StepQueue(float Dt)
 		Wait = EWait::None;
 		NpcSpotNow.Reset();   // put everybody back where the story wants them
 	}
+	if (Wait == EWait::Fly) StepFly(Dt);
 	if (Wait != EWait::None) return;
 	int32 Guard = 0;
 	while (Queue.Num() > 0 && Wait == EWait::None && ++Guard < 200)
@@ -1005,6 +1187,63 @@ void AStronkieAdventureGameMode::StepQueue(float Dt)
 		const TSharedPtr<FJsonValue> V = Queue[0];
 		Queue.RemoveAt(0);
 		if (V.IsValid() && V->Type == EJson::Array) Exec(V->AsArray());
+	}
+}
+
+void AStronkieAdventureGameMode::StepFly(float Dt)
+{
+	AStronkieCharacter* P = Player();
+	if (!P) { Wait = EWait::None; return; }
+	FlyTime += Dt;
+	const float A = FMath::Clamp(FlyTime / FlyDur, 0.f, 1.f);
+	const float S = FMath::InterpEaseInOut(0.f, 1.f, A, 2.f);
+	const FVector Pos = FMath::Lerp(FlyFrom, FlyTo, S) + FVector(0, 0, FMath::Sin(PI * S) * FlyHeight);
+	const float Yaw = (FlyTo - FlyFrom).GetSafeNormal2D().Rotation().Yaw;
+	const FRotator R(0.f, Yaw + 6.f * FMath::Sin(FlyTime * 0.9f), 0.f);
+	P->SetActorLocationAndRotation(Pos, R);
+	if (APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0)) PC->SetControlRotation(FRotator(-12.f, Yaw, 0.f));
+	if (AActor* Partner = NpcActor(FlyPartner)) Partner->SetActorLocationAndRotation(Pos + R.RotateVector(FVector(-110.f, 0.f, 0.f)), R);
+	if (AActor* Prop = NpcActor(FlyProp))
+		Prop->SetActorLocationAndRotation(Pos + R.RotateVector(FVector(-40.f, 0.f, -150.f)), FRotator(0.f, R.Yaw, 8.f * FMath::Sin(FlyTime * 1.3f)));
+	if (A < 1.f) return;
+	// landed
+	P->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+	P->TeleportToSpot(FlyTo, Yaw);
+	if (UStronkieSubsystem* K = Kit()) { K->GetSave()->Data.StorySpot = FlySpot; K->GetSave()->Save(); }
+	Wait = EWait::None;
+	NpcSpotNow.Reset();
+	RefreshWorld();
+	AreaCheck = 0.f;
+}
+
+void AStronkieAdventureGameMode::ApplyLooks()
+{
+	// "looks": [ {"who": "player" | <character>, "if": [...], "colors": [[r,g,b], ...]} ]  first match per who wins
+	const TArray<TSharedPtr<FJsonValue>>* Looks = nullptr;
+	if (!Story.IsValid() || !Story->TryGetArrayField(TEXT("looks"), Looks)) return;
+	TMap<FString, int32> Pick;
+	for (int32 i = 0; i < Looks->Num(); ++i)
+	{
+		const TSharedPtr<FJsonObject> O = (*Looks)[i]->AsObject();
+		if (!O.IsValid()) continue;
+		const FString Who = JField(O, TEXT("who"));
+		if (Pick.Contains(Who)) continue;
+		const TArray<TSharedPtr<FJsonValue>>* C = nullptr;
+		if (O->TryGetArrayField(TEXT("if"), C) && !CheckConds(C)) continue;
+		Pick.Add(Who, i);
+	}
+	for (const auto& P : Pick)
+	{
+		const FString Key = FString::FromInt(P.Value);
+		if (LookNow.FindRef(P.Key) == Key) continue;
+		AStronkieCharacter* Ch = P.Key == TEXT("player") ? Player() : Cast<AStronkieCharacter>(NpcActor(P.Key));
+		if (!Ch) continue;
+		TArray<FLinearColor> Cols;
+		const TArray<TSharedPtr<FJsonValue>>* CA = nullptr;
+		if ((*Looks)[P.Value]->AsObject()->TryGetArrayField(TEXT("colors"), CA))
+			for (const auto& CV : *CA) Cols.Add(JColor(CV->AsArray()));
+		Ch->SetLookColors(Cols);
+		LookNow.Add(P.Key, Key);
 	}
 }
 
@@ -1066,7 +1305,46 @@ bool AStronkieAdventureGameMode::Exec(const TArray<TSharedPtr<FJsonValue>>& A)
 		bCardEndsGame = Op == TEXT("end");
 		SayAge = 0.f;
 		Wait = EWait::Card;
-		if (bCardEndsGame) SetFlag(TEXT("chapter_done"), true);
+		if (bCardEndsGame)
+		{
+			SetFlag(TEXT("chapter_done"), true);
+			// ["end", text, "2"]: the save goes on in chapter 2 (CONTINUE starts there)
+			NextChapter = A2.IsEmpty() ? 0 : FCString::Atoi(*A2);
+			if (NextChapter > 0)
+			{
+				K->GetSave()->SetProgress(TEXT("story.chapter"), NextChapter, false);
+				K->GetSave()->Data.StorySpot.Reset();
+				K->GetSave()->Save();
+			}
+		}
+		return true;
+	}
+	if (Op == TEXT("chapter"))
+	{
+		GoToChapter(FMath::Max(1, FCString::Atoi(*A1)));
+		WaitTime = 999.f; Wait = EWait::Time;
+		return true;
+	}
+	if (Op == TEXT("fly"))
+	{
+		// ["fly", to_spot, seconds, height, partner, prop]: a short scripted flight (glider), you + partner + prop
+		FTransform T;
+		AStronkieCharacter* P = Player();
+		if (!Scene || !P || !Scene->FindSpot(FName(*A1), T)) { UE_LOG(LogStronkie, Warning, TEXT("fly: unknown spot %s"), *A1); return false; }
+		const FString A3 = A.IsValidIndex(3) ? JStr(A[3]) : FString();
+		FlyPartner = A.IsValidIndex(4) ? JStr(A[4]) : FString();
+		FlyProp = A.IsValidIndex(5) ? JStr(A[5]) : FString();
+		FlySpot = A1;
+		FlyFrom = P->GetActorLocation();
+		FlyTo = T.GetLocation() + FVector(0, 0, 100);
+		FlyDur = A2.IsEmpty() ? 10.f : FMath::Max(1.f, FCString::Atof(*A2));
+		FlyHeight = A3.IsEmpty() ? 3000.f : FCString::Atof(*A3);
+		FlyTime = 0.f;
+		P->StopWalking();
+		P->GetCharacterMovement()->SetMovementMode(MOVE_Flying);
+		for (const FString& Id : { FlyPartner, FlyProp })
+			if (AActor* Npc = NpcActor(Id)) Npc->SetActorHiddenInGame(false);
+		Wait = EWait::Fly;
 		return true;
 	}
 	if (Op == TEXT("dance"))
@@ -1119,7 +1397,11 @@ void AStronkieAdventureGameMode::Advance()
 		Wait = EWait::None;
 		const bool bEnd = bCardEndsGame;
 		CardText.Reset(); CardArt.Reset(); bCardEndsGame = false;
-		if (bEnd) if (UStronkieSubsystem* K = Kit()) K->GoToTitle();
+		if (bEnd)
+		{
+			if (NextChapter > 0 && ChapterFiles.IsValidIndex(NextChapter - 1)) GoToChapter(NextChapter);
+			else if (UStronkieSubsystem* K = Kit()) K->GoToTitle();
+		}
 	}
 	if (UStronkieSubsystem* K = Kit()) K->GetInput()->Consume();
 }

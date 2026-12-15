@@ -58,6 +58,10 @@ public:
 	/** Like PlaySfx but on the music volume (jingles, the intro sound). */
 	UFUNCTION(BlueprintCallable, Category = "Stronkie|Audio") int32 PlayJingle(const FString& Name, float Volume = 1.0f);
 	UFUNCTION(BlueprintCallable, Category = "Stronkie|Audio") void StopSound(int32 VoiceId);
+	/** Starts a looping sound effect (ambience: birds, wind, water ...). Returns a voice id. */
+	UFUNCTION(BlueprintCallable, Category = "Stronkie|Audio") int32 PlayLoop(const FString& Name, float Volume = 0.0f);
+	/** Volume / pan of a playing voice (fade ambience in and out). */
+	UFUNCTION(BlueprintCallable, Category = "Stronkie|Audio") void SetSoundVolume(int32 VoiceId, float Volume, float Pan = 0.0f);
 	UFUNCTION(BlueprintCallable, Category = "Stronkie|Audio") void SetVolumes(float Music, float Sfx);
 
 	FString CurrentMusic() const { return Playing; }

@@ -28,10 +28,17 @@ set "NEEDMAPS="
 if not exist "%~dp0Content\Maps\Title.umap" set "NEEDMAPS=1"
 if not exist "%~dp0Content\Maps\Village.umap" set "NEEDMAPS=1"
 if not exist "%~dp0Content\Maps\Intro.umap" set "NEEDMAPS=1"
-if not defined NEEDMAPS goto launch
+if not defined NEEDMAPS goto assets
 echo Making the maps Title, Village and Intro - one time only, please wait ...
 "%UE%\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "%PROJ%" -ExecutePythonScript="%~dp0Tools\unreal\make_maps.py" -unattended -nosplash -nop4 > "%~dp0make_maps_log.txt" 2>&1
 if not exist "%~dp0Content\Maps\Title.umap" echo Maps could not be made - send Claude the file make_maps_log.txt
+
+:assets
+rem The kit's own small assets (the glow material for stars, fireflies, crystals) - one time only.
+if exist "%~dp0Content\StronkieKit\M_StronkieGlow.uasset" goto launch
+echo Making the kit's glow material - one time only, please wait ...
+"%UE%\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "%PROJ%" -ExecutePythonScript="%~dp0Tools\unreal\make_assets.py" -unattended -nosplash -nop4 > "%~dp0make_assets_log.txt" 2>&1
+if not exist "%~dp0Content\StronkieKit\M_StronkieGlow.uasset" echo Glow material could not be made - send Claude the file make_assets_log.txt (the game still works)
 
 :launch
 echo Starting Unreal ...

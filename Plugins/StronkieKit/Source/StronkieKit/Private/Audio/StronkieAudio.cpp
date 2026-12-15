@@ -121,6 +121,17 @@ int32 UStronkieAudio::PlayJingle(const FString& Name, float Volume)
 	return Mixer->PlaySample(LoadSample(Name), Volume, 0.f, 1.f, false, true);
 }
 
+int32 UStronkieAudio::PlayLoop(const FString& Name, float Volume)
+{
+	if (!Mixer.IsValid()) return -1;
+	return Mixer->PlaySample(LoadSample(Name), Volume, 0.f, 1.f, true, false);
+}
+
+void UStronkieAudio::SetSoundVolume(int32 VoiceId, float Volume, float Pan)
+{
+	if (Mixer.IsValid()) Mixer->SetVoiceVolume(VoiceId, Volume, Pan);
+}
+
 void UStronkieAudio::StopSound(int32 VoiceId)
 {
 	if (Mixer.IsValid()) Mixer->StopVoice(VoiceId);
