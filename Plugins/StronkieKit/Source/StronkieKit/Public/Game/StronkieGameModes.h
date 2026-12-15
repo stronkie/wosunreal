@@ -1,0 +1,128 @@
+// Stronkie Soft Unreal Kit - the screens of every game, each one a game mode:
+//   AStronkieIntroGameMode  the Stronkie Soft intro movie (any key / click / button skips)
+//   AStronkieTitleGameMode  title screen: 3D village flyby, menu, hi-scores, medals, options
+//   AStronkiePlayGameMode   the game: here the kit test (walk around, collect the coins).
+//                           A game makes its own subclass (WoS2: AWoS2GameMode).
+// Created By Mark Stronks, Stronkie Soft (c) 2026
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/GameModeBase.h"
+#include "Styling/SlateBrush.h"
+#include "StronkieGameModes.generated.h"
+
+class UStronkieSubsystem;
+class AStronkieSky;
+class AStronkieVillage;
+class AStronkieWorldBuilder;
+class AStronkieCharacter;
+class AStronkiePickup;
+class ACameraActor;
+class UMediaPlayer;
+class UMediaTexture;
+class UFileMediaSource;
+class UTexture2D;
+class SWidget;
+
+UCLASS(Abstract)
+class STRONKIEKIT_API AStronkieGameModeBase : public AGameModeBase
+{
+	GENERATED_BODY()
+
+public:
+	AStronkieGameModeBase();
+	virtual void BeginPlay() override;
+	virtual void RestartPlayer(AController* NewPlayer) override;
+
+	UStronkieSubsystem* Kit() const;
+
+protected:
+	/** Spawns the player(s) that joined before the world was built. Call after building. */
+	void SpawnPlayers();
+	TArray<TWeakObjectPtr<AController>> WaitingPlayers;
+	bool bWorldReady = false;
+
+	/** Spawned for the player (nullptr = no player, e.g. intro / title). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Stronkie") TSubclassOf<AStronkieCharacter> PlayerClass;
+	virtual FTransform GetPlayerSpawn() const { return FTransform(FVector(0, 0, 200)); }
+};
+
+UCLASS()
+class STRONKIEKIT_API AStronkieIntroGameMode : public AStronkieGameModeBase
+{
+	GENERATED_BODY()
+
+public:
+	AStronkieIntroGameMode();
+	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+
+private:
+	void Finish();
+	UPROPERTY() TObjectPtr<UMediaPlayer> Player;
+	UPROPERTY() TObjectPtr<UMediaTexture> Texture;
+	UPROPERTY() TObjectPtr<UFileMediaSource> Source;
+	UPROPERTY() TObjectPtr<UTexture2D> Logo;
+	FSlateBrush VideoBrush, LogoBrush;
+	float Time = 0.f, PlayTime = 0.f;
+	bool bStarted = false, bDone = false, bLogoOnly = false;
+	int32 SoundId = -1;
+};
+
+UCLASS()
+class STRONKIEKIT_API AStronkieTitleGameMode : public AStronkieGameModeBase
+{
+	GENERATED_BODY()
+
+public:
+	AStronkieTitleGameMode();
+	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
+
+protected:
+	/** The 3D scene behind the title (a game can use its own world builder). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Stronkie") TSubclassOf<AStronkieWorldBuilder> SceneClass;
+	virtual void ShowMainMenu();
+	void ShowOptions();
+
+	UPROPERTY() TObjectPtr<ACameraActor> FlyCam;
+	float Orbit = 0.f;
+	int32 MainSelected = 0;
+};
+
+UCLASS()
+class STRONKIEKIT_API AStronkiePlayGameMode : public AStronkieGameModeBase
+{
+	GENERATED_BODY()
+
+public:
+	AStronkiePlayGameMode();
+	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
+
+	UFUNCTION(BlueprintCallable, Category = "Stronkie") void AddScore(int32 Points);
+	UFUNCTION(BlueprintPure, Category = "Stronkie") int32 GetScore() const { return Score; }
+	/** Ends the game: medals, name entry, hi-score table. */
+	UFUNCTION(BlueprintCallable, Category = "Stronkie") virtual void FinishGame(bool bWon);
+
+protected:
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Stronkie") TSubclassOf<AStronkieWorldBuilder> WorldClass;
+	virtual FTransform GetPlayerSpawn() const override;
+	virtual void BuildHud();
+	virtual void SpawnPickups();
+	virtual void AddCheats();
+	void Pause(bool bOn);
+	void ShowPauseMenu();
+	void AfterNameEntry(const FString& Name);
+	void ShowEndMenu(int32 Place);
+
+	UFUNCTION() void OnPickup(AStronkiePickup* Pickup);
+
+	UPROPERTY() TObjectPtr<AStronkieWorldBuilder> Scene;
+	TArray<TWeakObjectPtr<AStronkiePickup>> Pickups;
+	int32 Score = 0;
+	int32 Coins = 0, CoinsTotal = 0;
+	float PlayTime = 0.f, HintTime = 10.f;
+	bool bPaused = false, bFinished = false;
+};

@@ -1,0 +1,18 @@
+# Unreal builds these on your PC - never on GitHub
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+Packaged/
+*.zip
+build_log.txt
+build_game_log.txt
+Plugins/*/Binaries/
+Plugins/*/Intermediate/
+.vs/
+*.sln
+*.VC.db
+*.opensdf
+*.sdf
+*.suo
+*.xcworkspace

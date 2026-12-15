@@ -1,0 +1,24 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "1.0",
+	"FriendlyName": "Stronkie Soft Unreal Kit",
+	"Description": "Everything a Stronkie Soft game needs: intro movie, MOD music, sound effects, joystick/gamepad/mouse/keyboard input, DEV menu (CTRL+ALT+D), hi-scores, progress and medals, menus.",
+	"Category": "Stronkie Soft",
+	"CreatedBy": "Mark Stronks, Stronkie Soft",
+	"CanContainContent": false,
+	"IsBetaVersion": false,
+	"Installed": false,
+	"Modules": [
+		{
+			"Name": "StronkieKit",
+			"Type": "Runtime",
+			"LoadingPhase": "Default",
+			"PlatformAllowList": [ "Win64" ]
+		}
+	],
+	"Plugins": [
+		{ "Name": "WmfMedia", "Enabled": true },
+		{ "Name": "ElectraPlayer", "Enabled": true }
+	]
+}

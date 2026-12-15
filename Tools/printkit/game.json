@@ -1,0 +1,31 @@
+{
+  "tagline": "Many worlds, one hero.",
+  "edition": "PC EDITION - 3D",
+  "blurb": "Stronkie is back - now in full 3D! Walk around his village in 360 degrees, meet its people and explore the world of Stronkie like never before. The remake of the Amiga adventure, made with Unreal Engine.",
+  "features": [
+    "Full 3D world: walk anywhere, 360 degrees",
+    "Plays with keyboard + mouse, gamepad or a classic joystick",
+    "Real tracker (MOD) music, like on the Amiga",
+    "Hi-scores, medals and progress are saved",
+    "Smooth and light: runs well on normal PCs"
+  ],
+  "controls": [
+    ["Walk", "W A S D / arrow keys / left stick / joystick"],
+    ["Look around", "Mouse / right stick"],
+    ["Jump", "SPACE / pad A / joystick fire"],
+    ["Run", "SHIFT / left trigger"],
+    ["Use / talk", "RIGHT MOUSE / E / pad X / fire 2"],
+    ["Camera 1st / 3rd person", "V / TAB / right stick click"],
+    ["Pause menu", "ESC / P / START"],
+    ["Full screen", "F11 or ALT + ENTER"]
+  ],
+  "system": "Windows 10 / 11 (64-bit), DirectX 12 graphics card, 8 GB RAM, 4 GB free disk",
+  "manual_pages": [
+    ["Welcome", "Thank you for playing! This is the PC version of World of Stronkie, rebuilt in 3D with Unreal Engine. Everything you loved on the Amiga, now in a world you can walk through."],
+    ["Starting the game", "Unzip the game to a folder and double-click the game's .exe. No installation is needed. First you see the Stronkie Soft intro (any key skips it), then the title screen."],
+    ["The title screen", "START GAME begins the adventure. HI-SCORES shows the best players, MEDALS the medals you have earned, OPTIONS sets music, sound, mouse speed, camera and full screen."],
+    ["Saving", "Your hi-scores, medals, progress and options are saved automatically. Nothing to do!"],
+    ["Medals", "Medals are rewards for special things you do in the game. Try to collect them all - the MEDALS screen shows which ones are still missing."],
+    ["Help and news", "Find all Stronkie Soft games at stronkie.itch.io and join the Stronkie Soft Discord to report bugs, share ideas and meet other players."]
+  ]
+}
