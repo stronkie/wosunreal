@@ -36,3 +36,4 @@
   Pip, Lyra, Elder Zooma, Bix, Gobbo, the White Rabbit, a travelling gnome (hints). Full puzzle chain to the Moon
   Dance and the first choice (help Lyra find them / stay on Stronkie), saved for Chapter Two. Art from the PC remake
   (portraits, item icons, location cards). New music: garden + Moon Dance. 34 optional TRIBUTES.
+- 1.4b (2026-12-15) UE 5.9: JSON object keys are UE::FSharedString now (FString(*Key)); no local "bHidden" (hides AActor::bHidden).

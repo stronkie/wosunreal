@@ -285,11 +285,11 @@ bool AStronkieAdventureGameMode::LoadStory()
 	ItemDefs.Reset(); HotspotDefs.Reset(); NpcDefs.Reset(); Dialogues.Reset(); TributeIds.Reset();
 	const TSharedPtr<FJsonObject>* Sub = nullptr;
 	if (Story->TryGetObjectField(TEXT("items"), Sub))
-		for (const auto& P : (*Sub)->Values) ItemDefs.Add(P.Key, P.Value->AsObject());
+		for (const auto& P : (*Sub)->Values) ItemDefs.Add(FString(*P.Key), P.Value->AsObject());
 	if (Story->TryGetObjectField(TEXT("dialogues"), Sub))
-		for (const auto& P : (*Sub)->Values) Dialogues.Add(P.Key, P.Value->AsObject());
+		for (const auto& P : (*Sub)->Values) Dialogues.Add(FString(*P.Key), P.Value->AsObject());
 	if (Story->TryGetObjectField(TEXT("characters"), Sub))
-		for (const auto& P : (*Sub)->Values) NpcDefs.Add(P.Key, P.Value->AsObject());
+		for (const auto& P : (*Sub)->Values) NpcDefs.Add(FString(*P.Key), P.Value->AsObject());
 	const TArray<TSharedPtr<FJsonValue>>* Arr = nullptr;
 	if (Story->TryGetArrayField(TEXT("hotspots"), Arr))
 		for (const auto& V : *Arr)
@@ -484,10 +484,10 @@ void AStronkieAdventureGameMode::RefreshWorld()
 		if (NpcSpotNow.FindRef(P.Key) == Want) continue;
 		NpcSpotNow.Add(P.Key, Want);
 		FTransform T;
-		const bool bHidden = Want == TEXT("hidden") || !Scene || !Scene->FindSpot(FName(*Want), T);
-		A->SetActorHiddenInGame(bHidden);
-		if (AStronkieHotspot* H = Hotspots.FindRef(P.Key)) H->SetActive(!bHidden);
-		if (!bHidden)
+		const bool bNotHere = Want == TEXT("hidden") || !Scene || !Scene->FindSpot(FName(*Want), T);
+		A->SetActorHiddenInGame(bNotHere);
+		if (AStronkieHotspot* H = Hotspots.FindRef(P.Key)) H->SetActive(!bNotHere);
+		if (!bNotHere)
 		{
 			float Z = 0.f;
 			if (AStronkieCharacter* C = Cast<AStronkieCharacter>(A)) Z = 92.f * C->GetActorScale3D().Z;
