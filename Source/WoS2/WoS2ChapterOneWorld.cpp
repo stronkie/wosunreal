@@ -87,8 +87,8 @@ bool AWoS2ChapterOneWorld::IsClear(const FVector& P, float Pad) const
 		for (int32 i = 0; i + 1 < L.Num(); ++i)
 		{
 			const FVector A = L[i], B = L[i + 1];
-			const FVector Q = FMath::ClosestPointOnSegment2D(P, A, B);
-			if (FVector::DistSquared2D(P, Q) < FMath::Square(300.f + Pad)) return false;
+			const FVector2D Q = FMath::ClosestPointOnSegment2D(FVector2D(P), FVector2D(A), FVector2D(B));
+			if (FVector2D::DistSquared(FVector2D(P), Q) < FMath::Square(300.f + Pad)) return false;
 		}
 	return true;
 }
