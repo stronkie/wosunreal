@@ -129,7 +129,7 @@ void UStronkieSubsystem::Tick(float DeltaTime)
 int32 UStronkieSubsystem::ShadersCompiling() const
 {
 	// bundled PSO cache (if the game ships one) + PSOs precached for what is in the level now
-	return (int32)FShaderPipelineCache::NumPrecompilesRemaining() + (int32)PipelineStateCache::NumActivePrecompileRequests();
+	return (int32)FShaderPipelineCache::NumPrecompilesRemaining() + PipelineStateCache::GetNumActivePipelinePrecompileTasks();
 }
 
 FString UStronkieSubsystem::GameTitle() const
