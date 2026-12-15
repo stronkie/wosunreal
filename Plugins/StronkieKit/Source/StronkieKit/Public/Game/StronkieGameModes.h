@@ -122,4 +122,7 @@ protected:
 	int32 Coins = 0, CoinsTotal = 0;
 	float PlayTime = 0.f, HintTime = 10.f;
 	bool bPaused = false, bFinished = false;
+	/** Loading screen stays until the level's shaders are compiled (no first-time stutter). */
+	bool bWaitShaders = false;
+	float ShaderWait = 0.f;
 };

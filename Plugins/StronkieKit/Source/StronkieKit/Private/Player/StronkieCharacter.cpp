@@ -12,6 +12,8 @@
 #include "Components/StaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/StaticMesh.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Materials/MaterialInterface.h"
 #include "UObject/ConstructorHelpers.h"
 
 AStronkieCharacter::AStronkieCharacter()
@@ -57,63 +59,77 @@ AStronkieCharacter::AStronkieCharacter()
 	Camera->bUsePawnControlRotation = false;
 	Camera->SetFieldOfView(80.f);
 
-	// placeholder Stronkie made of basic shapes (engine content, always there)
+	// Mark from Stronkie Soft, made of basic shapes (engine content, always there) - see BuildBody
 	Body = CreateDefaultSubobject<USceneComponent>(TEXT("Body"));
 	Body->SetupAttachment(RootComponent);
 	Body->SetRelativeLocation(FVector(0.f, 0.f, -92.f)); // feet at the bottom of the capsule
 
+	Body->SetRelativeScale3D(FVector(0.88f));                // Mark is ~1.85 m incl. hair
+
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cyl(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Sph(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cone(TEXT("/Engine/BasicShapes/Cone.Cone"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
-	const FLinearColor Skin(0.95f, 0.72f, 0.55f), Jeans(0.12f, 0.2f, 0.45f), Dark(0.03f, 0.03f, 0.04f), Hair(0.25f, 0.14f, 0.06f);
-	AddPart(TEXT("LegL"), Cyl.Object, FVector(0, -13, 42), FVector(0.2f, 0.2f, 0.84f)); PartColors.Add(Jeans);
-	AddPart(TEXT("LegR"), Cyl.Object, FVector(0, 13, 42), FVector(0.2f, 0.2f, 0.84f)); PartColors.Add(Jeans);
-	AddPart(TEXT("Shirt"), Cyl.Object, FVector(0, 0, 112), FVector(0.56f, 0.5f, 0.66f)); PartColors.Add(FLinearColor::White); // shirt colour later
-	AddPart(TEXT("ArmL"), Cyl.Object, FVector(0, -34, 108), FVector(0.16f, 0.16f, 0.6f), FRotator(0, 0, 8)); PartColors.Add(Skin);
-	AddPart(TEXT("ArmR"), Cyl.Object, FVector(0, 34, 108), FVector(0.16f, 0.16f, 0.6f), FRotator(0, 0, -8)); PartColors.Add(Skin);
-	AddPart(TEXT("Head"), Sph.Object, FVector(0, 0, 166), FVector(0.42f, 0.42f, 0.44f)); PartColors.Add(Skin);
-	AddPart(TEXT("Hair"), Sph.Object, FVector(-3, 0, 176), FVector(0.44f, 0.44f, 0.3f)); PartColors.Add(Hair);
-	AddPart(TEXT("Nose"), Cone.Object, FVector(21, 0, 164), FVector(0.08f, 0.08f, 0.12f), FRotator(-90, 0, 0)); PartColors.Add(Skin);
-	AddPart(TEXT("EyeL"), Sph.Object, FVector(18, -8, 172), FVector(0.06f, 0.06f, 0.07f)); PartColors.Add(Dark);
-	AddPart(TEXT("EyeR"), Sph.Object, FVector(18, 8, 172), FVector(0.06f, 0.06f, 0.07f)); PartColors.Add(Dark);
-	AddPart(TEXT("ShoeL"), Cube.Object, FVector(6, -13, 5), FVector(0.32f, 0.17f, 0.1f)); PartColors.Add(Dark);
-	AddPart(TEXT("ShoeR"), Cube.Object, FVector(6, 13, 5), FVector(0.32f, 0.17f, 0.1f)); PartColors.Add(Dark);
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Mat(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	ShapeMeshes = { Cube.Object, Cyl.Object, Sph.Object, Cone.Object };
+	ShapeMaterial = Mat.Object;
 }
 
-UStaticMeshComponent* AStronkieCharacter::AddPart(const TCHAR* Name, UStaticMesh* PartMesh, const FVector& Loc, const FVector& Scale, const FRotator& Rot)
+namespace
 {
-	UStaticMeshComponent* C = CreateDefaultSubobject<UStaticMeshComponent>(Name);
-	C->SetupAttachment(Body);
-	C->SetStaticMesh(PartMesh);
-	C->SetRelativeLocation(Loc);
-	C->SetRelativeRotation(Rot);
-	C->SetRelativeScale3D(Scale);
-	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	C->SetGenerateOverlapEvents(false);
-	C->CastShadow = true;
-	Parts.Add(C);
-	return C;
-}
-
-void AStronkieCharacter::ColorParts()
-{
-	UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
-	if (!Base) return;
-	for (int32 i = 0; i < Parts.Num(); ++i)
+	struct FMarkPart
 	{
-		if (!Parts[i]) continue;
-		UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Base, this);
-		const FLinearColor C = (Parts[i]->GetFName() == TEXT("Shirt")) ? ShirtColor : (PartColors.IsValidIndex(i) ? PartColors[i] : FLinearColor::White);
-		M->SetVectorParameterValue(TEXT("Color"), C);
-		Parts[i]->SetMaterial(0, M);
+		const TCHAR* Name;
+		int32 Shape;               // 0 box, 1 cylinder, 2 sphere, 3 cone
+		FVector Loc, Size;         // cm, feet at z = 0, facing +X
+		FRotator Rot;
+		FLinearColor Color;
+	};
+
+	const FMarkPart MarkParts[] =
+	{
+#define MARK_PART(N, S, X, Y, Z, SX, SY, SZ, P, YW, R, CR, CG, CB) { N, S, FVector(X, Y, Z), FVector(SX, SY, SZ), FRotator(P, YW, R), FLinearColor(CR, CG, CB) },
+#include "StronkieMarkBody.inl"
+#undef MARK_PART
+	};
+}
+
+void AStronkieCharacter::BuildBody()
+{
+	if (BodyParts.Num() > 0 || !ShapeMaterial) return;
+	TMap<FString, UInstancedStaticMeshComponent*> Batch;
+	for (const FMarkPart& Pt : MarkParts)
+	{
+		if (!ShapeMeshes.IsValidIndex(Pt.Shape) || !ShapeMeshes[Pt.Shape]) continue;
+		const FColor Key8 = Pt.Color.ToFColor(false);
+		const FString Key = FString::Printf(TEXT("%d_%02x%02x%02x"), Pt.Shape, Key8.R, Key8.G, Key8.B);
+		UInstancedStaticMeshComponent*& ISM = Batch.FindOrAdd(Key);
+		if (!ISM)
+		{
+			ISM = NewObject<UInstancedStaticMeshComponent>(this, NAME_None, RF_Transient);
+			ISM->SetStaticMesh(ShapeMeshes[Pt.Shape]);
+			UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(ShapeMaterial, this);
+			M->SetVectorParameterValue(TEXT("Color"), Pt.Color);
+			ISM->SetMaterial(0, M);
+			ISM->SetMobility(EComponentMobility::Movable);
+			ISM->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			ISM->SetGenerateOverlapEvents(false);
+			ISM->SetCanEverAffectNavigation(false);
+			ISM->CastShadow = true;
+			ISM->SetupAttachment(Body);
+			ISM->RegisterComponent();
+			BodyParts.Add(ISM);
+		}
+		ISM->AddInstance(FTransform(Pt.Rot, Pt.Loc, Pt.Size / 100.f), false);   // local to Body
 	}
+	Body->SetVisibility(bThirdPerson || bShowcase, true);
 }
 
 void AStronkieCharacter::BeginPlay()
 {
 	Super::BeginPlay();
-	ColorParts();
+	BuildBody();
+	if (bShowcase) return;   // title screen figure
 	StartLocation = GetActorLocation();
 	StartYaw = GetActorRotation().Yaw;
 	LastLocation = StartLocation;

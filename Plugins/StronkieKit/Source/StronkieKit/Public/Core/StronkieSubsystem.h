@@ -65,6 +65,8 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Stronkie|Dev") bool IsDevMode() const { return bDevMode; }
 	UFUNCTION(BlueprintCallable, Category = "Stronkie|Dev") void SetDevMode(bool bOn);
 	float GetFps() const { return Fps; }
+	/** Shaders / PSOs still being compiled in the background (0 = ready, no stutter). */
+	UFUNCTION(BlueprintPure, Category = "Stronkie") int32 ShadersCompiling() const;
 
 	// ---- screens
 	/** Fades to the loading screen and opens a map ("/Game/Maps/Village") with this game mode

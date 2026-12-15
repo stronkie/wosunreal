@@ -13,7 +13,7 @@ public class StronkieKit : ModuleRules
 			"Core", "CoreUObject", "Engine", "InputCore", "Slate", "SlateCore", "UMG",
 			"DeveloperSettings", "EngineSettings", "MediaAssets", "AudioMixer", "Json", "JsonUtilities"
 		});
-		PrivateDependencyModuleNames.AddRange(new string[] { "ImageWrapper", "ApplicationCore" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "ImageWrapper", "ApplicationCore", "RenderCore", "RHI" });
 
 		if (Target.Platform == UnrealTargetPlatform.Win64)
 		{

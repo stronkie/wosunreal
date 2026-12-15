@@ -1,4 +1,4 @@
-# Stronkie Soft Unreal Kit (v1.2)
+# Stronkie Soft Unreal Kit (v1.3)
 
 The Unreal version of Mark's Godot PC Kit: everything a Stronkie Soft Unreal game needs, so it is
 never rebuilt. Unreal Engine **5.6** (5.5 works too), C++ with Blueprint access.
@@ -23,6 +23,7 @@ Code: `Plugins/StronkieKit` (the plugin), tools: `Tools/`. A new game: `bash Too
 - Title shows `V<version>` (Project Settings > Project Version) + "Created By Mark Stronks, Stronkie Soft".
 - Data files in `Content/StronkieData/` (Music/*.mod, Sfx/*.wav, Art/*.png|jpg), packed into the game.
 - Everything is built in code on the engine's empty map `/Engine/Maps/Entry`, so GitHub holds no binary assets.
+- No first-time stutter: PSO precaching, the loading screen waits until a level's shaders are ready.
 - Light renderer settings (no Lumen / Nanite / virtual shadows / motion blur), VSync on.
 - Never mention GitHub in the game, ReadMe or on itch.
 
@@ -34,6 +35,7 @@ Code: `Plugins/StronkieKit` (the plugin), tools: `Tools/`. A new game: `bash Too
 | `Tools/music/make_music.py` | the game's MODs with the Stronkie Music Kit (`SMK=<amiga-toolkit>/music`) + MP3 previews |
 | `Tools/sfx/make_sfx.py` | the kit's sound effects (menu, coin, jump, medal) |
 | `Tools/printkit/make_printkit.py` | manual A5, box A3, CD labels, case back, sleeve, USB labels -> `Docs/PrintKit` (texts in `game.json`) |
+| `Tools/player/mark_body.py` | the player's look (Mark) as a parts list -> C++ + preview picture |
 | `Tools/new_game.sh` | a new Unreal game from the kit |
 
 ## Credits

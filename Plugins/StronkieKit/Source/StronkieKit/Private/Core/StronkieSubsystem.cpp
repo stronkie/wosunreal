@@ -21,6 +21,8 @@
 #include "Misc/CommandLine.h"
 #include "Misc/App.h"
 #include "Misc/PackageName.h"
+#include "ShaderPipelineCache.h"
+#include "PipelineStateCache.h"
 
 #define LOCTEXT_NAMESPACE "StronkieKit"
 
@@ -122,6 +124,12 @@ void UStronkieSubsystem::Tick(float DeltaTime)
 		UGameplayStatics::SetGamePaused(World, false);
 		UGameplayStatics::OpenLevel(World, FName(*Map), true, Options);
 	}
+}
+
+int32 UStronkieSubsystem::ShadersCompiling() const
+{
+	// bundled PSO cache (if the game ships one) + PSOs precached for what is in the level now
+	return (int32)FShaderPipelineCache::NumPrecompilesRemaining() + (int32)PipelineStateCache::NumActivePrecompileRequests();
 }
 
 FString UStronkieSubsystem::GameTitle() const

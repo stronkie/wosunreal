@@ -138,6 +138,21 @@ void AStronkieTitleGameMode::BeginPlay()
 	K->GetSave()->Load();   // what is on disk now (hi-scores, medals, progress)
 	FindOrSpawnSky();
 	FindOrSpawnWorld(SceneClass);
+	// Mark stands on the square + a few coins: nice on the title, and their shaders get
+	// compiled now (behind the intro / loading screen), so the game itself does not stutter.
+	{
+		const FTransform T(FRotator(0, -90, 0), FVector(0, -800, 100));
+		if (AStronkieCharacter* Mark = GetWorld()->SpawnActorDeferred<AStronkieCharacter>(AStronkieCharacter::StaticClass(), T, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn))
+		{
+			Mark->bShowcase = true;
+			Mark->AutoPossessAI = EAutoPossessAI::Disabled;
+			Mark->FinishSpawning(T);
+		}
+		for (int32 i = 0; i < 3; ++i)
+		{
+			GetWorld()->SpawnActor<AStronkiePickup>(FVector(-150 + i * 150, -1000, 110), FRotator::ZeroRotator);
+		}
+	}
 	FlyCam = GetWorld()->SpawnActor<ACameraActor>(FVector(0, -3000, 900), FRotator(-14, 90, 0));
 	if (FlyCam) FlyCam->GetCameraComponent()->SetFieldOfView(70.f);
 	if (APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0)) PC->SetViewTarget(FlyCam);
@@ -175,7 +190,7 @@ void AStronkieTitleGameMode::Tick(float DeltaSeconds)
 		K->GetUI()->SetLoading(true);
 		K->GetUI()->FadeTo(1.f, 0.3f);
 	}
-	else if (K && Phase == 1 && PhaseTime > 2.0f)
+	else if (K && Phase == 1 && PhaseTime > 2.0f && (K->ShadersCompiling() == 0 || PhaseTime > 25.f))
 	{
 		K->GetUI()->ClearScreen();
 		K->GetUI()->FadeTo(0.f, 0.6f);
@@ -284,6 +299,13 @@ void AStronkiePlayGameMode::BeginPlay()
 	SpawnPickups();
 	BuildHud();
 	AddCheats();
+	if (K->ShadersCompiling() > 0)
+	{
+		bWaitShaders = true;
+		K->GetUI()->SetLoading(true);
+		K->GetUI()->FadeTo(1.f, 0.f);
+		if (AStronkieCharacter* C = Cast<AStronkieCharacter>(UGameplayStatics::GetPlayerPawn(this, 0))) C->bControlsLocked = true;
+	}
 	K->GetAudio()->PlayMusic(GetDefault<UStronkieKitSettings>()->GameMusic);
 	UStronkieSave* Save = K->GetSave();
 	Save->SetProgress(TEXT("games_played"), Save->GetProgress(TEXT("games_played")) + 1);
@@ -386,6 +408,17 @@ void AStronkiePlayGameMode::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 	UStronkieSubsystem* K = Kit();
 	if (!K) return;
+	if (bWaitShaders)
+	{
+		ShaderWait += DeltaSeconds;
+		if (K->ShadersCompiling() == 0 || ShaderWait > 15.f)
+		{
+			bWaitShaders = false;
+			K->GetUI()->FadeTo(0.f, 0.6f);
+			if (AStronkieCharacter* C = Cast<AStronkieCharacter>(UGameplayStatics::GetPlayerPawn(this, 0))) C->bControlsLocked = false;
+		}
+		return;   // the clock starts when the village is on screen
+	}
 	if (!bPaused && !bFinished)
 	{
 		PlayTime += DeltaSeconds;
