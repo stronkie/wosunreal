@@ -12,7 +12,12 @@
 #include "Components/StaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/StaticMesh.h"
-#include "Components/InstancedStaticMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Animation/AnimInstance.h"
+#include "Core/StronkieKitSettings.h"
+#include "UI/StronkieUI.h"
+#include "StronkieKit.h"
 #include "Materials/MaterialInterface.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -59,76 +64,50 @@ AStronkieCharacter::AStronkieCharacter()
 	Camera->bUsePawnControlRotation = false;
 	Camera->SetFieldOfView(80.f);
 
-	// Mark from Stronkie Soft, made of basic shapes (engine content, always there) - see BuildBody
-	Body = CreateDefaultSubobject<USceneComponent>(TEXT("Body"));
-	Body->SetupAttachment(RootComponent);
-	Body->SetRelativeLocation(FVector(0.f, 0.f, -92.f)); // feet at the bottom of the capsule
-
-	Body->SetRelativeScale3D(FVector(0.88f));                // Mark is ~1.85 m incl. hair
-
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cyl(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Sph(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cone(TEXT("/Engine/BasicShapes/Cone.Cone"));
-	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Mat(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
-	ShapeMeshes = { Cube.Object, Cyl.Object, Sph.Object, Cone.Object };
-	ShapeMaterial = Mat.Object;
+	// the visible player = the character's skeletal mesh (Manny), feet at the bottom of the capsule
+	GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, -92.f));
+	GetMesh()->SetRelativeRotation(FRotator(0.f, -90.f, 0.f));
+	GetMesh()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	GetMesh()->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
 }
 
-namespace
+void AStronkieCharacter::ApplyLook()
 {
-	struct FMarkPart
+	const UStronkieKitSettings* S = GetDefault<UStronkieKitSettings>();
+	USkeletalMesh* SkMesh = LoadObject<USkeletalMesh>(nullptr, *S->PlayerMesh);
+	UClass* Anim = LoadObject<UClass>(nullptr, *S->PlayerAnim);
+	if (!SkMesh)
 	{
-		const TCHAR* Name;
-		int32 Shape;               // 0 box, 1 cylinder, 2 sphere, 3 cone
-		FVector Loc, Size;         // cm, feet at z = 0, facing +X
-		FRotator Rot;
-		FLinearColor Color;
-	};
-
-	const FMarkPart MarkParts[] =
-	{
-#define MARK_PART(N, S, X, Y, Z, SX, SY, SZ, P, YW, R, CR, CG, CB) { N, S, FVector(X, Y, Z), FVector(SX, SY, SZ), FRotator(P, YW, R), FLinearColor(CR, CG, CB) },
-#include "StronkieMarkBody.inl"
-#undef MARK_PART
-	};
-}
-
-void AStronkieCharacter::BuildBody()
-{
-	if (BodyParts.Num() > 0 || !ShapeMaterial) return;
-	TMap<FString, UInstancedStaticMeshComponent*> Batch;
-	for (const FMarkPart& Pt : MarkParts)
-	{
-		if (!ShapeMeshes.IsValidIndex(Pt.Shape) || !ShapeMeshes[Pt.Shape]) continue;
-		const FColor Key8 = Pt.Color.ToFColor(false);
-		const FString Key = FString::Printf(TEXT("%d_%02x%02x%02x"), Pt.Shape, Key8.R, Key8.G, Key8.B);
-		UInstancedStaticMeshComponent*& ISM = Batch.FindOrAdd(Key);
-		if (!ISM)
-		{
-			ISM = NewObject<UInstancedStaticMeshComponent>(this, NAME_None, RF_Transient);
-			ISM->SetStaticMesh(ShapeMeshes[Pt.Shape]);
-			UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(ShapeMaterial, this);
-			M->SetVectorParameterValue(TEXT("Color"), Pt.Color);
-			ISM->SetMaterial(0, M);
-			ISM->SetMobility(EComponentMobility::Movable);
-			ISM->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			ISM->SetGenerateOverlapEvents(false);
-			ISM->SetCanEverAffectNavigation(false);
-			ISM->CastShadow = true;
-			ISM->SetupAttachment(Body);
-			ISM->RegisterComponent();
-			BodyParts.Add(ISM);
-		}
-		ISM->AddInstance(FTransform(Pt.Rot, Pt.Loc, Pt.Size / 100.f), false);   // local to Body
+		UE_LOG(LogStronkie, Warning, TEXT("Player mesh not found: %s - run OPEN_IN_UNREAL.bat (it copies Manny into Content/Characters)"), *S->PlayerMesh);
+		if (UStronkieSubsystem* Kit = UStronkieSubsystem::Get(this))
+			Kit->GetUI()->ShowMessage(TEXT("PLAYER MESH MISSING - RUN OPEN_IN_UNREAL.BAT"), FLinearColor(1.f, 0.3f, 0.2f), 6.f);
+		return;
 	}
-	Body->SetVisibility(bThirdPerson || bShowcase, true);
+	GetMesh()->SetSkeletalMesh(SkMesh);
+	if (Anim) GetMesh()->SetAnimInstanceClass(Anim);
+	else UE_LOG(LogStronkie, Warning, TEXT("Player animation not found: %s"), *S->PlayerAnim);
+
+	// Mark's colours on the smooth body (materials only)
+	for (int32 i = 0; i < GetMesh()->GetNumMaterials() && i < S->PlayerColors.Num(); ++i)
+	{
+		UMaterialInterface* Base = GetMesh()->GetMaterial(i);
+		if (!Base) continue;
+		UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Base, this);
+		const FLinearColor Col = S->PlayerColors[i];
+		M->SetVectorParameterValue(TEXT("Paint Tint"), Col);    // Manny's colour
+		M->SetVectorParameterValue(TEXT("LogoTint"), Col);
+		M->SetVectorParameterValue(TEXT("Tint"), Col);
+		M->SetVectorParameterValue(TEXT("Color"), Col);
+		M->SetScalarParameterValue(TEXT("MetalPaintMetallic"), 0.f); // cloth, not metal
+		M->SetScalarParameterValue(TEXT("MetalPaintRoughness"), 0.85f);
+		GetMesh()->SetMaterial(i, M);
+	}
 }
 
 void AStronkieCharacter::BeginPlay()
 {
 	Super::BeginPlay();
-	BuildBody();
+	ApplyLook();
 	if (bShowcase) return;   // title screen figure
 	StartLocation = GetActorLocation();
 	StartYaw = GetActorRotation().Yaw;
@@ -153,7 +132,7 @@ void AStronkieCharacter::SetThirdPerson(bool bOn)
 		CameraArm->bDoCollisionTest = true;
 		Move->bOrientRotationToMovement = true;
 		bUseControllerRotationYaw = false;
-		Body->SetVisibility(true, true);
+		GetMesh()->SetVisibility(true, true);
 	}
 	else
 	{
@@ -165,7 +144,7 @@ void AStronkieCharacter::SetThirdPerson(bool bOn)
 		CameraArm->bDoCollisionTest = false;
 		Move->bOrientRotationToMovement = false;
 		bUseControllerRotationYaw = true;
-		Body->SetVisibility(false, true);
+		GetMesh()->SetVisibility(false, true);
 	}
 }
 

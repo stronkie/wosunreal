@@ -48,6 +48,13 @@ public:
 	UPROPERTY(config, EditAnywhere, BlueprintReadOnly, Category = "Music") FString TitleMusic = TEXT("title.mod");
 	UPROPERTY(config, EditAnywhere, BlueprintReadOnly, Category = "Music") FString GameMusic = TEXT("village.mod");
 
+	/** The player: Unreal's smooth Manny (Third Person template) with walk / run / jump animations.
+	 *  OPEN_IN_UNREAL.bat copies him from your Unreal install into Content/Characters. */
+	UPROPERTY(config, EditAnywhere, BlueprintReadOnly, Category = "Player") FString PlayerMesh = TEXT("/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple");
+	UPROPERTY(config, EditAnywhere, BlueprintReadOnly, Category = "Player") FString PlayerAnim = TEXT("/Game/Characters/Mannequins/Anims/Unarmed/ABP_Unarmed.ABP_Unarmed_C");
+	/** Colour per material slot of the player (Manny: 0 = main body, 1 = joints / second part). */
+	UPROPERTY(config, EditAnywhere, BlueprintReadOnly, Category = "Player") TArray<FLinearColor> PlayerColors;
+
 	UPROPERTY(config, EditAnywhere, BlueprintReadOnly, Category = "Records") TArray<FStronkieMedalDef> Medals;
 	/** Name of the main hi-score table. */
 	UPROPERTY(config, EditAnywhere, BlueprintReadOnly, Category = "Records") FString MainScoreTable = TEXT("main");

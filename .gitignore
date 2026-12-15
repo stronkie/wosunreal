@@ -4,6 +4,8 @@ Intermediate/
 Saved/
 DerivedDataCache/
 Packaged/
+# Unreal's Manny (Epic content): copied from your Unreal install by OPEN_IN_UNREAL.bat, not on GitHub
+Content/Characters/
 # the packaged game goes in Build/Windows - only the icon belongs on GitHub
 Build/Windows/*
 !Build/Windows/Application.ico

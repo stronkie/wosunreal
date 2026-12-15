@@ -7,6 +7,12 @@ setlocal
 cd /d "%~dp0"
 call "%~dp0Tools\windows\find_unreal.bat"
 if errorlevel 1 exit /b 1
+rem The player character (Manny + animations) comes from your Unreal install; copy it once.
+if exist "%~dp0Content\Characters\Mannequins\Meshes\SKM_Manny_Simple.uasset" goto havemanny
+echo Copying the Manny player character from Unreal ...
+xcopy /E /I /Y /Q "%UE%\Templates\TemplateResources\High\Characters\Content" "%~dp0Content\Characters" >nul
+if not exist "%~dp0Content\Characters\Mannequins\Meshes\SKM_Manny_Simple.uasset" echo WARNING: Manny not found in %UE%\Templates - the player will be invisible
+:havemanny
 set "PROJ="
 for %%P in ("%~dp0*.uproject") do set "PROJ=%%~fP"
 for %%P in ("%~dp0*.uproject") do set "NAME=%%~nP"

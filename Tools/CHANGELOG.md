@@ -16,3 +16,7 @@
   Parts list in Tools/player/mark_body.py (writes StronkieMarkBody.inl + Docs/player_preview.png).
   No first-time stutter: PSO precaching on, the loading screen stays until the level's shaders are compiled
   (title after the intro, and the village), Mark + coins on the title screen warm up their shaders.
+- 1.3b (2026-12-15) No block player any more: the player is Unreal's smooth Manny (Third Person template) with
+  his walk / run / jump animations (ABP_Unarmed), in Mark's colours (PlayerColors in DefaultGame.ini).
+  OPEN_IN_UNREAL.bat / BUILD_GAME.bat copy Manny from the Unreal install into Content/Characters (not on GitHub).
+  Plugins ControlRig + FullBodyIK on. Movement, camera, coins, saves, DEV menu unchanged.
