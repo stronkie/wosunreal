@@ -1,5 +1,8 @@
 // Stronkie Soft Unreal Kit - Adventure. See StronkieAdventure.h
 #include "Adventure/StronkieAdventure.h"
+#include "AIController.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Components/CapsuleComponent.h"
 #include "Core/StronkieSubsystem.h"
 #include "Core/StronkieKitSettings.h"
 #include "Audio/StronkieAudio.h"
@@ -926,6 +929,77 @@ void AStronkieAdventureGameMode::SpawnStoryActors()
 	}
 	if (UStronkieSubsystem* K = Kit()) K->GetSave()->SetProgress(TEXT("tributes_total"), TributeIds.Num(), false);
 	RefreshWorld();
+	SpawnTownsfolk();
+}
+
+void AStronkieAdventureGameMode::SpawnTownsfolk()
+{
+	UWorld* W = GetWorld();
+	if (!W || !Scene) return;
+	// villagers in their own colours (cloth, never shiny): they walk their rounds, stop, look around, walk on
+	static const FLinearColor Shirts[8] = { FLinearColor(0.55f, 0.18f, 0.12f), FLinearColor(0.2f, 0.35f, 0.55f), FLinearColor(0.35f, 0.45f, 0.2f), FLinearColor(0.6f, 0.45f, 0.2f),
+		FLinearColor(0.45f, 0.25f, 0.55f), FLinearColor(0.7f, 0.6f, 0.45f), FLinearColor(0.25f, 0.3f, 0.32f), FLinearColor(0.65f, 0.3f, 0.4f) };
+	for (int32 i = 0; i < Scene->TownsfolkRoutes.Num(); ++i)
+	{
+		const TArray<FVector>& Route = Scene->TownsfolkRoutes[i];
+		if (Route.Num() < 2) continue;
+		const FTransform T(FRotator::ZeroRotator, Route[0] + FVector(0, 0, 100.f));
+		AStronkieCharacter* C = W->SpawnActorDeferred<AStronkieCharacter>(AStronkieCharacter::StaticClass(), T, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn);
+		if (!C) continue;
+		C->bShowcase = true;
+		C->AutoPossessAI = EAutoPossessAI::Spawned;
+		C->AIControllerClass = AAIController::StaticClass();
+		C->LookMesh = (i % 2) ? TEXT("quinn") : TEXT("manny");
+		C->LookColors = { Shirts[i % 8], Shirts[(i * 3 + 2) % 8] * 0.6f };
+		C->LookScale = 0.94f + 0.03f * (i % 4);
+		C->GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
+		C->FinishSpawning(T);
+		if (!C->GetController()) C->SpawnDefaultController();
+		UCharacterMovementComponent* M = C->GetCharacterMovement();
+		M->MaxWalkSpeed = 120.f + 15.f * (i % 3);
+		M->bOrientRotationToMovement = true;
+		M->RotationRate = FRotator(0.f, 300.f, 0.f);
+		C->bUseControllerRotationYaw = false;
+		FTownie Tn; Tn.C = C; Tn.Route = Route; Tn.Wait = FMath::FRandRange(0.f, 3.f); Tn.Last = T.GetLocation();
+		Townsfolk.Add(Tn);
+	}
+	UE_LOG(LogStronkie, Log, TEXT("Townspeople: %d"), Townsfolk.Num());
+}
+
+void AStronkieAdventureGameMode::TickTownsfolk(float Dt)
+{
+	AStronkieCharacter* P = Player();
+	for (FTownie& T : Townsfolk)
+	{
+		AStronkieCharacter* C = T.C.Get();
+		if (!C) continue;
+		const FVector Pos = C->GetActorLocation();
+		if (T.Wait > 0.f)
+		{
+			// standing still: look around a little
+			T.Wait -= Dt;
+			if (FMath::Fmod(T.Wait, 2.5f) < Dt) C->SetActorRotation(FRotator(0.f, C->GetActorRotation().Yaw + FMath::FRandRange(-70.f, 70.f), 0.f));
+			continue;
+		}
+		const FVector Target = T.Route[T.Next % T.Route.Num()];
+		FVector D = Target - Pos; D.Z = 0.f;
+		if (D.Size() < 90.f)
+		{
+			T.Next = (T.Next + 1) % T.Route.Num();
+			T.Wait = FMath::FRandRange(2.5f, 8.f);   // stop at the stall, the well, a door ...
+			continue;
+		}
+		// let the player pass
+		if (P && FVector::Dist2D(P->GetActorLocation(), Pos) < 160.f && FVector::DotProduct((P->GetActorLocation() - Pos).GetSafeNormal2D(), D.GetSafeNormal2D()) > 0.5f) continue;
+		C->AddMovementInput(D.GetSafeNormal(), 0.6f);
+		// stuck at something: on to the next place
+		T.Check += Dt;
+		if (T.Check > 3.f)
+		{
+			if (FVector::Dist2D(Pos, T.Last) < 40.f) T.Next = (T.Next + 1) % T.Route.Num();
+			T.Last = Pos; T.Check = 0.f;
+		}
+	}
 }
 
 // ======================================================================= begin play / tick
@@ -995,6 +1069,7 @@ void AStronkieAdventureGameMode::Tick(float DeltaSeconds)
 
 	AStronkieCharacter* P = Player();
 	if (P) P->bControlsLocked = IsBusy();
+	TickTownsfolk(Dt);
 	// events: the camera turns to what happens (who speaks, who runs, what drops)
 	if (P && IsBusy() && Wait != EWait::Fly && Wait != EWait::Dance && Wait != EWait::Card)
 	{

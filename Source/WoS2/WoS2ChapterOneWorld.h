@@ -43,6 +43,11 @@ private:
 	void Mounds(const FVector& C, float Radius, int32 Count, bool bSnow = false);
 	void Terrain();
 	void DecoratePaths();
+	void ClothesLine(const FVector& A, const FVector& B);
+	void LavenderField(const FVector& C, float RX, float RY, float RowYaw, int32 FSeed);
+	void PurpleTree(const FVector& At, float Height, int32 TSeed);
+	void SpecialDoor(const FVector& Door, float FaceYaw, const FLinearColor& Glow, const TCHAR* Title, bool bWheel);
+	void Townsfolk();
 	/** How far below the ground at P a rock of size S must start so no side of it floats (slopes!). */
 	float Bury(const FVector& P, float S) const;
 	void Flower(const FVector& At, const FLinearColor& Petals, float Height, float Size, int32 Kind);

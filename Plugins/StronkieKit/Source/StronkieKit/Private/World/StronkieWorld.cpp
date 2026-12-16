@@ -19,6 +19,8 @@
 #include "Engine/Texture2D.h"
 #include "Misc/Paths.h"
 #include "ProceduralMeshComponent.h"
+#include "Components/PostProcessComponent.h"
+#include "Materials/MaterialInterface.h"
 #include "Core/StronkieKitSettings.h"
 #include "ImageUtils.h"
 #include "Widgets/Images/SImage.h"
@@ -52,6 +54,10 @@ AStronkieSky::AStronkieSky()
 	SkyLight->SetMobility(EComponentMobility::Movable);
 	SkyLight->SetIntensity(1.2f);
 	SkyLight->bLowerHemisphereIsBlack = false;
+
+	Post = CreateDefaultSubobject<UPostProcessComponent>(TEXT("Post"));
+	Post->SetupAttachment(RootComponent);
+	Post->bUnbound = true;
 
 	Fog = CreateDefaultSubobject<UExponentialHeightFogComponent>(TEXT("Fog"));
 	Fog->SetupAttachment(RootComponent);
@@ -96,10 +102,20 @@ void AStronkieSky::BeginPlay()
 	if (GetDefault<UStronkieKitSettings>()->bDuskSky)
 	{
 		// dusk: low warm sun, purple-pink sky, soft violet haze (the lanterns do the rest)
-		DayPitch = -7.f; DayIntensity = 6.f; DaySkyLight = 0.9f; DayFog = 0.0018f;
-		DayColor = FLinearColor(1.f, 0.62f, 0.36f);                       // golden evening sun
-		Fog->SetFogInscatteringColor(FLinearColor(0.62f, 0.42f, 0.38f));  // warm, a touch of pink
-		Fog->SetFogHeightFalloff(0.12f);
+		DayPitch = -5.f; DayIntensity = 2.6f; DaySkyLight = 0.55f; DayFog = 0.0032f;
+		DayColor = FLinearColor(1.f, 0.55f, 0.62f);                       // low pink evening sun
+		Fog->SetFogInscatteringColor(FLinearColor(0.36f, 0.26f, 0.52f));  // purple haze, mist low over the land
+		Fog->SetFogHeightFalloff(0.35f);
+		Fog->SetStartDistance(2500.f);
+		Atmosphere->SetRayleighScattering(FLinearColor(0.42f, 0.3f, 0.85f));   // a lavender sky
+		Atmosphere->SetMieScatteringScale(0.006f);
+		if (Post)
+		{
+			Post->Settings.bOverride_AutoExposureBias = true;
+			Post->Settings.AutoExposureBias = -0.9f;             // the eye does not open up so much: not too bright
+			Post->Settings.bOverride_ColorSaturation = true;
+			Post->Settings.ColorSaturation = FVector4(1.08f, 1.f, 1.12f, 1.f);
+		}
 		DaySun.Pitch = DayPitch;
 		if (!bIsNight) SetNight(false);
 	}
@@ -291,7 +307,10 @@ void AStronkieWorldBuilder::ClearBuilt()
 	Terrains.Reset();
 	for (UInstancedStaticMeshComponent* T : SolidGround) if (T) T->DestroyComponent();
 	SolidGround.Reset();
-	FlowerPoints.Reset(); AnimalHomes.Reset();
+	FlowerPoints.Reset(); AnimalHomes.Reset(); TownsfolkRoutes.Reset();
+	Spins.Reset();
+	for (FStream& St : Streams) if (St.Foam.IsValid()) St.Foam->DestroyComponent();
+	Streams.Reset();
 	for (AActor* A : PackActors) if (A) A->Destroy();
 	PackActors.Reset(); GroupOfActor.Reset();
 	SwayBatches.Reset(); SwayOfBatch.Reset(); PulseMats.Reset(); AliveLights.Reset(); Waters.Reset(); Jets.Reset(); Zones.Reset();
@@ -544,6 +563,98 @@ void AStronkieWorldBuilder::AddTerrain(const FVector2D& Min, const FVector2D& Ma
 	Parts += Pos.Num() / 50;
 }
 
+FVector AStronkieWorldBuilder::MeshCenter(const TCHAR* Path)
+{
+	UStaticMesh* M = PackMesh(Path);
+	return M ? M->GetBoundingBox().GetCenter() : FVector::ZeroVector;
+}
+
+void AStronkieWorldBuilder::SetMeshMaterial(UStaticMeshComponent* Mesh, const TCHAR* MaterialPath)
+{
+	if (!Mesh) return;
+	FString MP = MaterialPath;
+	if (!MP.Contains(TEXT("."))) MP += TEXT(".") + FPaths::GetBaseFilename(MP);
+	if (UMaterialInterface* Mat = LoadObject<UMaterialInterface>(nullptr, *MP, nullptr, LOAD_NoWarn | LOAD_Quiet))
+		for (int32 i = 0; i < FMath::Max(1, Mesh->GetNumMaterials()); ++i) Mesh->SetMaterial(i, Mat);
+}
+
+void AStronkieWorldBuilder::AddSpin(UStaticMeshComponent* Mesh, float DegPerSec)
+{
+	if (!Mesh || !Mesh->GetStaticMesh()) return;
+	const FBox B = Mesh->GetStaticMesh()->GetBoundingBox();
+	const FVector E = B.GetSize();
+	FVector Axis = FVector::XAxisVector;   // the thinnest side is the axle
+	if (E.Y <= E.X && E.Y <= E.Z) Axis = FVector::YAxisVector;
+	else if (E.Z <= E.X && E.Z <= E.Y) Axis = FVector::ZAxisVector;
+	FSpin S;
+	S.C = Mesh; S.Base = Mesh->GetComponentTransform(); S.LocalCenter = B.GetCenter(); S.Axis = Axis; S.Speed = DegPerSec;
+	Mesh->SetMobility(EComponentMobility::Movable);
+	Spins.Add(S);
+}
+
+void AStronkieWorldBuilder::AddStream(const FVector& InA, const FVector& InB, float Width, int32 Count, float Speed)
+{
+	if (Meshes.Num() < 3 || !Meshes[2]) return;
+	UInstancedStaticMeshComponent* Foam = NewObject<UInstancedStaticMeshComponent>(this, NAME_None, RF_Transient | RF_TextExportTransient);
+	Foam->SetupAttachment(RootComponent);
+	Foam->SetMobility(EComponentMobility::Movable);
+	Foam->SetStaticMesh(Meshes[2]);
+	Foam->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Foam->SetCastShadow(false);
+	UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(BaseMaterial, this);
+	M->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.92f, 0.96f, 1.f));
+	Foam->SetMaterial(0, M);
+	Foam->RegisterComponent();
+	Foam->SetWorldTransform(FTransform::Identity);
+	FStream St; St.Foam = Foam; St.A = InA; St.B = InB; St.Width = Width; St.Speed = Speed;
+	FRandomStream R(Count * 7 + (int32)InA.Y);
+	TArray<FTransform> T;
+	for (int32 i = 0; i < Count; ++i)
+	{
+		St.Bits.Add(FVector(R.FRand(), R.FRandRange(-0.5f, 0.5f), R.FRandRange(0.5f, 1.5f)));   // along, across, size
+		T.Add(FTransform::Identity);
+	}
+	Foam->AddInstances(T, false, true);
+	Streams.Add(St);
+	Parts += Count;
+}
+
+void AStronkieWorldBuilder::TickSpinsAndStreams(float Dt)
+{
+	for (FSpin& S : Spins)
+	{
+		USceneComponent* C = S.C.Get();
+		if (!C) continue;
+		S.Angle = FMath::Fmod(S.Angle + S.Speed * Dt, 360.f);
+		const FQuat Rot = S.Base.GetRotation() * FQuat(S.Axis, FMath::DegreesToRadians(S.Angle));
+		const FVector Scale = S.Base.GetScale3D();
+		const FVector WorldCenter = S.Base.TransformPosition(S.LocalCenter);
+		C->SetWorldLocationAndRotation(WorldCenter - Rot.RotateVector(S.LocalCenter * Scale), Rot);
+	}
+	for (FStream& St : Streams)
+	{
+		UInstancedStaticMeshComponent* F = St.Foam.Get();
+		if (!F) continue;
+		const FVector D = St.B - St.A;
+		const float Len = FMath::Max(1.f, D.Size());
+		const FVector Dir = D / Len, Side = FVector(-Dir.Y, Dir.X, 0.f).GetSafeNormal();
+		const float T = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
+		TArray<FTransform> Xf;
+		Xf.Reserve(St.Bits.Num());
+		for (int32 i = 0; i < St.Bits.Num(); ++i)
+		{
+			FVector& Bt = St.Bits[i];
+			Bt.X += Dt * St.Speed * (0.7f + 0.3f * Bt.Z) / Len;
+			if (Bt.X > 1.f) Bt.X -= 1.f;
+			const float Wob = FMath::Sin(T * 2.3f + i * 1.7f);
+			const FVector P = St.A + D * Bt.X + Side * (Bt.Y * St.Width + Wob * 18.f) + FVector(0, 0, 3.f + FMath::Abs(Wob) * 4.f);
+			const float Sz = Bt.Z * (0.55f + 0.25f * FMath::Abs(FMath::Sin(T * 3.f + i)));
+			Xf.Add(FTransform(FRotator(0.f, Dir.Rotation().Yaw, 0.f), P, FVector(0.6f * Sz, 0.35f * Sz, 0.06f)));
+		}
+		F->BatchUpdateInstancesTransforms(0, Xf, true, true, true);
+	}
+}
+
 void AStronkieWorldBuilder::MoveGroup(FName Group, const FVector& NewBottom)
 {
 	FBox Box(ForceInit);
@@ -714,6 +825,13 @@ AActor* AStronkieWorldBuilder::AddBlueprint(const TCHAR* ClassPath, const FVecto
 		}
 	const FQuat Q = FRotator(0.f, Yaw - DoorYaw, 0.f).Quaternion();
 	A->SetActorLocationAndRotation(Bottom + Q.RotateVector(A->GetActorLocation() - Bottom), Q);
+	// windmill sails and water wheels in a house: they turn
+	for (UStaticMeshComponent* SC : Comps)
+	{
+		const FString N = SC && SC->GetStaticMesh() ? SC->GetStaticMesh()->GetName() : FString();
+		if (N.Contains(TEXT("windmill_sail"))) AddSpin(SC, 22.f);
+		else if (N.Contains(TEXT("waterwheel")) && !N.Contains(TEXT("construct"))) AddSpin(SC, 35.f);
+	}
 	PackActors.Add(A);
 	GroupOfActor.Add(CurrentGroup);
 	return A;
@@ -839,6 +957,7 @@ float AStronkieWorldBuilder::ZoneWeight(FName Kind, const FVector& Where) const
 void AStronkieWorldBuilder::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
+	if (GetWorld() && GetWorld()->IsGameWorld()) TickSpinsAndStreams(FMath::Min(DeltaTime, 0.1f));
 	UWorld* W = GetWorld();
 	if (!W || !W->IsGameWorld()) return;
 	AliveTime += DeltaTime;

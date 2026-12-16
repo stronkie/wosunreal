@@ -52,6 +52,7 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Stronkie|World") TObjectPtr<USkyLightComponent> SkyLight;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Stronkie|World") TObjectPtr<USkyAtmosphereComponent> Atmosphere;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Stronkie|World") TObjectPtr<UExponentialHeightFogComponent> Fog;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Stronkie|World") TObjectPtr<class UPostProcessComponent> Post;
 
 private:
 	int32 CaptureFrames = 0;
@@ -196,6 +197,16 @@ public:
 	/** Places butterflies like to land on (flowers), and homes of the little animals (chickens, rabbits). */
 	TArray<FVector> FlowerPoints;
 	TArray<FVector> AnimalHomes;
+	/** Walking routes of the townspeople (the adventure game spawns one person per route). */
+	TArray<TArray<FVector>> TownsfolkRoutes;
+	/** Turns a placed mesh for ever (windmill sails, water wheels): round its middle, around its thinnest side. */
+	void AddSpin(UStaticMeshComponent* Mesh, float DegPerSec);
+	/** White foam and ripples drifting down a stream from A to B (Width wide, at the water height of A/B). */
+	void AddStream(const FVector& A, const FVector& B, float Width, int32 Bits, float Speed);
+	/** The middle of a pack mesh's box (unscaled): for meshes whose pivot is not in the middle (lamp arms ...). */
+	FVector MeshCenter(const TCHAR* Path);
+	/** Puts a material from a pack on a placed mesh (water ...). */
+	void SetMeshMaterial(UStaticMeshComponent* Mesh, const TCHAR* MaterialPath);
 	bool FindSpot(FName Name, FTransform& Out) const;
 	const TMap<FName, FTransform>& GetSpots() const { return Spots; }
 
@@ -269,6 +280,11 @@ private:
 	UPROPERTY(Transient) TMap<FString, TObjectPtr<UInstancedStaticMeshComponent>> PackBatches;
 	UPROPERTY(Transient) TArray<TObjectPtr<UProceduralMeshComponent>> Terrains;
 	UPROPERTY(Transient) TArray<TObjectPtr<UInstancedStaticMeshComponent>> SolidGround;
+	struct FSpin { TWeakObjectPtr<USceneComponent> C; FTransform Base; FVector LocalCenter; FVector Axis; float Speed = 30.f; float Angle = 0.f; };
+	TArray<FSpin> Spins;
+	struct FStream { TWeakObjectPtr<UInstancedStaticMeshComponent> Foam; FVector A, B; float Width = 200.f, Speed = 300.f; TArray<FVector> Bits; };
+	TArray<FStream> Streams;
+	void TickSpinsAndStreams(float Dt);
 	UMaterialInterface* TexturedMaterial(const FString& TexPath, float Tile, const FLinearColor& Tint, bool bUV = false);
 	int32 Parts = 0;
 	bool bBuilt = false;

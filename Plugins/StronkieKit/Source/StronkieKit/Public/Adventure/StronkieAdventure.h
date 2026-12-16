@@ -258,6 +258,11 @@ private:
 	FVector RunFrom = FVector::ZeroVector, RunTo = FVector::ZeroVector;
 	float RunT = 0.f, RunDur = 1.f;
 	// what the camera looks at during an event
+	// townspeople walking their rounds through the village (routes come from the world)
+	struct FTownie { TWeakObjectPtr<AStronkieCharacter> C; TArray<FVector> Route; int32 Next = 1; float Wait = 0.f, Check = 0.f; FVector Last = FVector::ZeroVector; };
+	TArray<FTownie> Townsfolk;
+	void SpawnTownsfolk();
+	void TickTownsfolk(float Dt);
 	TWeakObjectPtr<AActor> FocusActor;
 	FVector FocusPoint = FVector::ZeroVector;
 	bool bFocusPoint = false;

@@ -189,7 +189,7 @@ void AStronkieCharacter::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 	UStronkieSubsystem* Kit = UStronkieSubsystem::Get(this);
-	if (!Kit || !Controller) return;
+	if (!Kit || !Controller || bShowcase) return;   // showcase / townspeople: not the player
 	const FStronkieInputState& In = Kit->GetInput()->State;
 	const UStronkieDevMenu* Dev = Kit->GetDevMenu();
 	UCharacterMovementComponent* Move = GetCharacterMovement();

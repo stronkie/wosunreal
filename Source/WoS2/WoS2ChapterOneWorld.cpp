@@ -76,6 +76,7 @@ void AWoS2ChapterOneWorld::Build_Implementation()
 	IceCave();
 	Temple();
 	DecoratePaths(); // lamps, plants and little things along every path
+	Townsfolk();
 	Wilderness();   // trees, plants, rocks, mountains: last, so they keep clear of everything above
 	PlayerStart = Lift(FVector(-9500, 0, 120));
 	PlayerStartYaw = 0.f;
@@ -229,6 +230,130 @@ float AWoS2ChapterOneWorld::Bury(const FVector& P, float S) const
 	return H0 - Lo;
 }
 
+void AWoS2ChapterOneWorld::LavenderField(const FVector& C, float RX, float RY, float RowYaw, int32 FSeed)
+{
+	// a lavender field: round bushes in loose, slightly wavy rows, purple spikes on a green base
+	FRandomStream R(FSeed);
+	const FRotator Rot(0, RowYaw, 0);
+	for (float Y = -RY; Y <= RY; Y += 120.f)
+		for (float X = -RX; X <= RX; X += R.FRandRange(85.f, 120.f))
+		{
+			if (FMath::Square(X / RX) + FMath::Square(Y / RY) > 1.f + 0.15f * FMath::Sin(X * 0.01f + Y * 0.013f)) continue;
+			const FVector P = C + Rot.RotateVector(FVector(X, Y + 30.f * FMath::Sin(X / 300.f), 0)) + FVector(R.FRandRange(-20.f, 20.f), R.FRandRange(-20.f, 20.f), 0);
+			if (!IsClear(P, 40.f)) continue;
+			const float S = R.FRandRange(55.f, 85.f);
+			AddShape(EStronkieShape::Sphere, P + FVector(0, 0, S * 0.25f), FVector(S, S, S * 0.55f), FRotator::ZeroRotator, FLinearColor(0.25f, 0.38f, 0.22f), false);
+			for (int32 k = 0; k < 7; ++k)
+			{
+				const FVector Off = FRotator(0, k * 51.f + R.FRandRange(0.f, 30.f), 0).RotateVector(FVector(S * R.FRandRange(0.05f, 0.42f), 0, 0));
+				AddShape(EStronkieShape::Sphere, P + Off + FVector(0, 0, S * 0.55f + R.FRandRange(0.f, 14.f)), FVector(7.f, 7.f, R.FRandRange(22.f, 34.f)),
+					FRotator(R.FRandRange(-14.f, 14.f), 0, R.FRandRange(-14.f, 14.f)), (k % 3) ? FLinearColor(0.48f, 0.32f, 0.8f) : FLinearColor(0.6f, 0.42f, 0.9f), false);
+			}
+			if (R.FRand() < 0.06f) FlowerPoints.Add(Lift(P + FVector(0, 0, S * 0.9f)));
+		}
+}
+
+void AWoS2ChapterOneWorld::PurpleTree(const FVector& At, float H, int32 TSeed)
+{
+	// a twisted tree with a purple crown (the trees of Stronkie): the trunk winds up in a few bends
+	FRandomStream R(TSeed);
+	const FLinearColor Bark(0.26f, 0.15f, 0.24f), Leaf1(0.42f, 0.22f, 0.62f), Leaf2(0.55f, 0.3f, 0.75f), Leaf3(0.34f, 0.18f, 0.52f);
+	FVector P = At - FVector(0, 0, 20.f);
+	const float Phase = R.FRandRange(0.f, 6.f);
+	const int32 Segs = 7;
+	FVector Top = P;
+	for (int32 i = 0; i < Segs; ++i)
+	{
+		const float T = (float)(i + 1) / Segs;
+		const FVector N = At + FVector(FMath::Sin(Phase + T * 4.f) * H * 0.09f, FMath::Cos(Phase * 1.3f + T * 3.5f) * H * 0.07f, T * H * 0.62f);
+		const float Thick = FMath::Lerp(H * 0.075f, H * 0.035f, T);
+		AddShape(EStronkieShape::Cylinder, (P + N) * 0.5f, FVector(Thick, Thick, (N - P).Size() + Thick * 0.5f), FRotationMatrix::MakeFromZ((N - P).GetSafeNormal()).Rotator(), Bark, true);
+		P = N; Top = N;
+	}
+	// a few branches and the crown of round purple clumps
+	BeginSway(4.f);
+	for (int32 b = 0; b < 4; ++b)
+	{
+		const FRotator BR(R.FRandRange(25.f, 50.f), R.FRandRange(0.f, 360.f), 0);
+		const FVector BE = Top - FVector(0, 0, H * 0.08f) + BR.Vector() * H * 0.25f + FVector(0, 0, H * 0.08f);
+		AddShape(EStronkieShape::Cylinder, (Top + BE) * 0.5f, FVector(H * 0.025f, H * 0.025f, (BE - Top).Size()), FRotationMatrix::MakeFromZ((BE - Top).GetSafeNormal()).Rotator(), Bark, false);
+		for (int32 k = 0; k < 3; ++k)
+		{
+			const float S = H * R.FRandRange(0.16f, 0.26f);
+			AddShape(EStronkieShape::Sphere, BE + FVector(R.FRandRange(-1.f, 1.f), R.FRandRange(-1.f, 1.f), R.FRandRange(-0.3f, 0.6f)) * H * 0.1f, FVector(S, S, S * 0.8f),
+				FRotator(0, R.FRandRange(0.f, 360.f), 0), (k == 0) ? Leaf1 : (k == 1 ? Leaf2 : Leaf3), false);
+		}
+	}
+	for (int32 k = 0; k < 4; ++k)
+	{
+		const float S = H * R.FRandRange(0.2f, 0.3f);
+		AddShape(EStronkieShape::Sphere, Top + FVector(R.FRandRange(-0.1f, 0.1f) * H, R.FRandRange(-0.1f, 0.1f) * H, R.FRandRange(0.05f, 0.15f) * H), FVector(S, S, S * 0.8f), FRotator::ZeroRotator, k % 2 ? Leaf1 : Leaf2, false);
+	}
+	EndSway();
+	KeepClear(At, H * 0.12f + 60.f);
+}
+
+void AWoS2ChapterOneWorld::SpecialDoor(const FVector& Door, float FaceYaw, const FLinearColor& Glow, const TCHAR* Title, bool bWheel)
+{
+	// the houses you can go into stand out: a stone arch in front of the door, glowing lanterns, banners,
+	// a carpet path to the square and a big sign - no other house has these
+	const FRotator R(0, FaceYaw, 0);
+	const FVector Fwd = R.Vector(), Side = FRotator(0, FaceYaw + 90.f, 0).Vector();
+	AddPanel(DUN("Doors_And_Doorways", "SM_Archway_Arched"), Door + Fwd * 60.f, 330, 380, FaceYaw, false);
+	for (int32 s = -1; s <= 1; s += 2)
+	{
+		const FVector L = Door + Fwd * 90.f + Side * s * 230.f;
+		if (!AddMesh(FVP_MESH("props/light", "SM_PROP_lantern_02"), L, FVector(0, 0, 160), FaceYaw, true, EFit::Height)) AddCylinder(L + FVector(0, 0, 80), 16, 160, DarkWood);
+		BeginGlow(2.5f, 0.3f);
+		AddSphere(L + FVector(0, 0, 175), FVector(34, 34, 40), Glow, false);
+		EndGlow();
+		AddPointLight(L + FVector(0, 0, 180), Glow, 60.f, 500.f, 1);
+		// a tall banner in the house colour
+		AddCylinder(Door + Fwd * 40.f + Side * s * 330.f + FVector(0, 0, 230), 10, 460, DarkWood);
+		BeginSway(5.f);
+		AddBox(Door + Fwd * 48.f + Side * s * 330.f + FVector(0, 0, 330), FVector(6, 90, 200), Glow * 0.8f, R, false);
+		EndSway();
+	}
+	// carpet from the square to the door
+	AddBox(Door + Fwd * 300.f + FVector(0, 0, 2), FVector(520, 150, 3), Glow * 0.55f, R, false);
+	// the sign over the arch
+	AddSign(Door + Fwd * 75.f + FVector(0, 0, 420), R, FVector2D(300, 70), Title, FLinearColor(1.f, 0.95f, 0.8f), Glow * 0.45f);
+	if (bWheel)
+	{
+		// Bix's big turning wheel beside the door (you hear the workshop from far)
+		AddCylinder(Door + Fwd * 50.f - Side * 470.f + FVector(0, 0, 150), 30, 300, DarkWood);
+		if (UStaticMeshComponent* Wh = AddMesh(FVP_MESH("buildings", "SM_BLD_waterwheel"), Door + Fwd * 60.f - Side * 470.f + FVector(0, 0, 120), FVector(0, 0, 330), FaceYaw, false, EFit::Height))
+			AddSpin(Wh, 40.f);
+	}
+	else
+	{
+		// Elder Zooma: a glowing star floating over the door
+		BeginGlow(3.f, 0.5f);
+		AddSphere(Door + Fwd * 60.f + FVector(0, 0, 560), FVector(46, 46, 46), Glow * 1.2f, false);
+		EndGlow();
+		AddPointLight(Door + Fwd * 60.f + FVector(0, 0, 560), Glow, 80.f, 700.f, 2);
+	}
+	KeepClear(Door + Fwd * 200.f, 420.f);
+}
+
+void AWoS2ChapterOneWorld::Townsfolk()
+{
+	// the walking rounds of the villagers (they stop on every point for a few seconds)
+	auto Route = [this](std::initializer_list<FVector> Pts)
+	{
+		TArray<FVector> L;
+		for (const FVector& P : Pts) L.Add(Lift(P));
+		TownsfolkRoutes.Add(L);
+	};
+	Route({ FVector(-900, -1700, 0), FVector(1050, -1550, 0), FVector(1900, 300, 0), FVector(600, 1650, 0), FVector(-1700, 900, 0) });   // round the square
+	Route({ FVector(1600, 1500, 0), FVector(-1200, 1900, 0), FVector(-1900, -700, 0), FVector(900, -1900, 0) });
+	Route({ FVector(-2500, -250, 0), FVector(-5200, -150, 0), FVector(-7000, 300, 0), FVector(-4200, 1400, 0) });                    // to the meadow
+	Route({ FVector(2400, 150, 0), FVector(5200, 250, 0), FVector(7600, -150, 0), FVector(4300, -900, 0) });                         // to the gorge
+	Route({ FVector(150, 2500, 0), FVector(-200, 4800, 0), FVector(150, 6700, 0), FVector(500, 7700, 0) });                          // to the garden
+	Route({ FVector(2900, 600, 0), FVector(3300, -2700, 0), FVector(1500, -3600, 0), FVector(400, -2400, 0) });
+	Route({ FVector(-2900, 600, 0), FVector(-2900, -2700, 0), FVector(-1500, -3400, 0), FVector(-700, -2300, 0) });
+}
+
 void AWoS2ChapterOneWorld::DecoratePaths()
 {
 	// along every path: grass tufts, ferns, little flowers and stones on both edges, now and then a barrel,
@@ -360,7 +485,8 @@ void AWoS2ChapterOneWorld::Path(const TArray<FVector>& Points, float Width)
 		if (FMath::Abs(H1 - H0) < 20.f) continue;
 		const FVector M = (Dense[i] + Dense[i + 1]) * 0.5f;
 		const float Yaw = (Dense[i + 1] - Dense[i]).Rotation().Yaw;
-		AddBox(FVector(M.X, M.Y, FMath::Max(H0, H1) - 8.f), FVector(70, Width * 0.7f, 18), StoneTint * 0.92f, FRotator(0, Yaw, 0), true);
+		const float Top = FMath::Max(H0, H1) + 2.f, Bot = FMath::Min(H0, H1) - 20.f;
+		AddBox(FVector(M.X, M.Y, (Top + Bot) * 0.5f), FVector(95, Width * 0.7f, Top - Bot), StoneTint * 0.92f, FRotator(0, Yaw, 0), true);
 	}
 	EndTexture();
 }
@@ -473,12 +599,51 @@ bool AWoS2ChapterOneWorld::House(const FVector& At, float Size, float DoorYaw, i
 
 void AWoS2ChapterOneWorld::Lamp(const FVector& At, float Yaw)
 {
-	if (!AddMesh(FVP_MESH("props/light", "SM_PROP_streetlamp_v01_01"), At, FVector(0, 0, 380), Yaw, true, EFit::Height))
-		AddCylinder(At + FVector(0, 0, 170), 14, 340, DarkWood);
+	// Yaw = where the lamp head must hang (over the road). The lamp's arm sticks out to one side of its post:
+	// turn it so that side points that way.
+	const TCHAR* LampMesh = FVP_MESH("props/light", "SM_PROP_streetlamp_v01_01");
+	const FVector Off = MeshCenter(LampMesh);
+	const float ArmYaw = FVector2D(Off).Size() > 3.f ? FVector(Off.X, Off.Y, 0.f).Rotation().Yaw : 0.f;
+	const FVector Sz = MeshSize(LampMesh);
+	const float Scale = Sz.Z > 1.f ? 380.f / Sz.Z : 1.f;
+	FVector Head = At + FVector(0, 0, 330);
+	if (AddMesh(LampMesh, At, FVector(0, 0, 380), Yaw - ArmYaw, true, EFit::Height))
+		Head = At + FRotator(0, Yaw, 0).Vector() * FVector2D(Off).Size() * 2.f * Scale + FVector(0, 0, 320);
+	else AddCylinder(At + FVector(0, 0, 170), 14, 340, DarkWood);
 	BeginGroup(TEXT("lantern_lights"));
-	AddPointLight(At + FVector(0, 0, 345), FLinearColor(1.f, 0.7f, 0.35f), 240.f, 1500.f, 1);   // flickers at night
+	AddPointLight(Head, FLinearColor(1.f, 0.66f, 0.38f), 45.f, 850.f, 1);   // a soft warm glow, it flickers a little
 	EndGroup();
 	KeepClear(At, 120.f);
+}
+
+void AWoS2ChapterOneWorld::ClothesLine(const FVector& InA, const FVector& InB)
+{
+	// two posts in the ground, a sagging rope between them, washing hanging from it (flapping in the wind)
+	for (const FVector& P : { InA, InB })
+		if (!AddMesh(FVP_MESH("props/construction", "SM_PROP_wall_wood_post_03"), P - FVector(0, 0, 10), FVector(0, 0, 240), 0.f, true, EFit::Height))
+			AddCylinder(P + FVector(0, 0, 115), 14, 240, DarkWood);
+	const FVector A = Lift(InA) + FVector(0, 0, 215), B = Lift(InB) + FVector(0, 0, 215);
+	const bool bOld = bFollowGround;
+	bFollowGround = false;
+	const FVector D = B - A;
+	auto At = [&A, &D](float T) { return A + D * T - FVector(0, 0, 40.f * 4.f * T * (1.f - T)); };
+	for (int32 i = 0; i < 10; ++i)
+	{
+		const FVector P0 = At(i / 10.f), P1 = At((i + 1) / 10.f);
+		AddBox((P0 + P1) / 2, FVector((P1 - P0).Size() + 2.f, 2, 2), FLinearColor(0.75f, 0.68f, 0.55f), (P1 - P0).Rotation(), false);
+	}
+	static const FLinearColor Cloth[5] = { FLinearColor(0.95f, 0.92f, 0.85f), FLinearColor(0.62f, 0.45f, 0.85f), FLinearColor(0.9f, 0.55f, 0.65f), FLinearColor(0.55f, 0.7f, 0.9f), FLinearColor(0.95f, 0.85f, 0.45f) };
+	BeginSway(6.f);
+	for (int32 k = 1; k <= 4; ++k)
+	{
+		const float T = k / 5.f;
+		const FVector P = At(T);
+		const float Hh = 55.f + (k % 2) * 20.f;
+		AddBox(P - FVector(0, 0, Hh / 2 + 2.f), FVector(45 + (k % 3) * 12, 3, Hh), Cloth[(k + (int32)InA.X) % 5 < 0 ? 0 : (k + (int32)InA.X) % 5], FRotator(0, D.Rotation().Yaw, 0), false);
+	}
+	EndSway();
+	bFollowGround = bOld;
+	KeepClear((InA + InB) / 2, D.Size() * 0.5f + 60.f);
 }
 
 void AWoS2ChapterOneWorld::Bunting(const FVector& InA, const FVector& InB, int32 Flags)
@@ -579,10 +744,18 @@ void AWoS2ChapterOneWorld::Meadow()
 	KeepClear(M, 250.f);
 	Spot(TEXT("mushroom"), M.X, M.Y, 150);
 	// the old purple tree (the big one with the stories)
-	if (!AddMesh(TreeMesh, FVector(-11800, 2100, -10), FVector(0, 0, 1500), 35.f, true, EFit::Height))
+	PurpleTree(FVector(-11800, 2100, 0), 1500.f, 77);
+	// lavender fields and twisted purple trees all over the meadow (like the old painting of Stronkie)
+	LavenderField(FVector(-7800, -2700, 0), 1500.f, 900.f, 15.f, 801);
+	LavenderField(FVector(-11500, -2600, 0), 1200.f, 800.f, -10.f, 802);
+	LavenderField(FVector(-8000, 2900, 0), 1600.f, 850.f, 5.f, 803);
+	LavenderField(FVector(-12600, 600, 0), 900.f, 1300.f, 0.f, 804);
+	LavenderField(FVector(-5600, 2700, 0), 900.f, 600.f, 30.f, 805);
+	LavenderField(FVector(-5600, -2600, 0), 1000.f, 650.f, -25.f, 806);
 	{
-		AddCylinder(FVector(-11800, 2100, 400), 120, 800, DarkWood);
-		AddSphere(FVector(-11800, 2100, 1050), FVector(900, 900, 800), FLinearColor(0.45f, 0.25f, 0.6f), false);
+		const FVector Trees[12] = { FVector(-9800, -3600, 0), FVector(-6400, -1500, 0), FVector(-12600, -1800, 0), FVector(-10900, 3700, 0), FVector(-6900, 3900, 0),
+			FVector(-13400, 2900, 0), FVector(-8600, -4400, 0), FVector(-4700, -3900, 0), FVector(-4300, 3600, 0), FVector(-13800, -400, 0), FVector(-7600, 1300, 0), FVector(-11000, 900, 0) };
+		for (int32 i = 0; i < 12; ++i) if (IsClear(Trees[i], 150.f)) PurpleTree(Trees[i], 900.f + (i * 137 % 5) * 120.f, 90 + i);
 	}
 	KeepClear(FVector(-11800, 2100, 0), 400.f);
 	Spot(TEXT("purple_tree"), -11800, 2100, 200);
@@ -707,6 +880,8 @@ void AWoS2ChapterOneWorld::Houses()
 {
 	// 10 houses on their own terraces (higher and lower) round the square, every front door turned to the fountain
 	for (const FHouseSite& H : HouseSites) House(H.At, H.Size, YawTo(H.At, FVector(0, 0, 0)), H.Variant);
+	SpecialDoor(FVector(-1580, 2230, 0), YawTo(FVector(-1580, 2230, 0), FVector(-600, 0, 0)), FLinearColor(0.6f, 0.35f, 1.f), TEXT("ELDER ZOOMA - LIBRARY"), false);
+	SpecialDoor(FVector(1430, 2260, 0), YawTo(FVector(1430, 2260, 0), FVector(600, 0, 0)), FLinearColor(1.f, 0.55f, 0.15f), TEXT("BIX'S WORKSHOP"), true);
 	Spot(TEXT("elder_door"), -1580, 2190, 120);
 	Spot(TEXT("workshop_door"), 1430, 2240, 120);
 	Spot(TEXT("square_from_library"), -1550, 1900, 0, -90);
@@ -784,8 +959,8 @@ void AWoS2ChapterOneWorld::SquareProps()
 	Prop(FVP_MESH("props/deco", "SM_PROP_weathervane"), FVector(4800, 2400, 0), 330.f);
 	Prop(FVP_MESH("props/furniture", "SM_PROP_outhouse"), FVector(-5200, -2600, 0), 280.f);
 	Prop(FVP_MESH("props/deco", "SM_PROP_horsestation"), FVector(5200, -300, 0), 260.f);
-	AddMesh(FVP_MESH("props/deco", "SM_PROP_clothesline_01"), FVector(-3000, 2650, 0), FVector(700, 0, 0), -20.f, false, EFit::Uniform);
-	AddMesh(FVP_MESH("props/deco", "SM_PROP_clothesline_02"), FVector(2950, -350, 0), FVector(650, 0, 0), 70.f, false, EFit::Uniform);
+	ClothesLine(FVector(-3300, 2550, 0), FVector(-2700, 2780, 0));
+	ClothesLine(FVector(2850, -650, 0), FVector(3050, -50, 0));
 	KeepClear(FVector(-3000, 2650, 0), 380.f);
 	KeepClear(FVector(2950, -350, 0), 350.f);
 	// flower pots by every door
@@ -862,8 +1037,8 @@ void AWoS2ChapterOneWorld::Flower(const FVector& At, const FLinearColor& Petals,
 void AWoS2ChapterOneWorld::FlowerPatch(const FVector& C, float Radius, int32 Count, int32 FSeed)
 {
 	FRandomStream R(FSeed);
-	static const FLinearColor Cols[6] = { FLinearColor(0.95f, 0.3f, 0.5f), FLinearColor(1.f, 0.85f, 0.2f), FLinearColor(0.62f, 0.4f, 0.95f),
-		FLinearColor(1.f, 1.f, 1.f), FLinearColor(1.f, 0.5f, 0.18f), FLinearColor(0.85f, 0.15f, 0.15f) };
+	static const FLinearColor Cols[6] = { FLinearColor(0.55f, 0.35f, 0.9f), FLinearColor(1.f, 1.f, 1.f), FLinearColor(0.72f, 0.5f, 0.98f),
+		FLinearColor(0.42f, 0.25f, 0.75f), FLinearColor(1.f, 0.85f, 0.25f), FLinearColor(0.9f, 0.45f, 0.7f) };
 	const int32 Main = R.RandRange(0, 5);
 	BeginSway(7.f);
 	for (int32 k = 0; k < Count; ++k)
@@ -1066,8 +1241,45 @@ void AWoS2ChapterOneWorld::Gorge()
 	// the stream (a real water surface along the bottom)
 	const bool bOld = bFollowGround;
 	bFollowGround = false;   // absolute heights from here: the water, the cable, the tunnel
-	AddBox(FVector(GorgeX, 0, GorgeBottomZ + 22.f), FVector(2.f * GorgeFloor - 120.f, 19400, 6), Water, FRotator::ZeroRotator, false);
-	for (int32 i = 0; i < 26; ++i) AddWater(FVector(GorgeX + ((i % 2) ? 70.f : -70.f), -9000.f + i * 720.f, GorgeBottomZ + 30.f), 380.f, Water * 1.1f, 4.f);   // ripples
+	const float WaterZ = GorgeBottomZ + 26.f, WaterW = 2.f * GorgeFloor - 90.f;
+	AddBox(FVector(GorgeX, 0, WaterZ - 5.f), FVector(WaterW, 19400, 6), Water * 0.6f, FRotator::ZeroRotator, false);   // the dark river bed colour
+	if (UStaticMeshComponent* WP = AddMesh(TEXT("/Engine/BasicShapes/Plane"), FVector(GorgeX, 0, WaterZ), FVector(WaterW, 19400, 0), 0.f, false, EFit::Stretch))
+		SetMeshMaterial(WP, TEXT("/Game/Fantastic_Village_Pack/materials/MI_ENV_water"));   // the pack's moving water
+	// wild water: foam rushing downstream, waves breaking on the rocks in the middle
+	AddStream(FVector(GorgeX, -9700, WaterZ), FVector(GorgeX, 9700, WaterZ), WaterW * 0.9f, 520, 420.f);
+	AddStream(FVector(GorgeX - WaterW * 0.3f, -9700, WaterZ + 2.f), FVector(GorgeX - WaterW * 0.3f, 9700, WaterZ + 2.f), 60.f, 160, 520.f);
+	AddStream(FVector(GorgeX + WaterW * 0.25f, -9700, WaterZ + 2.f), FVector(GorgeX + WaterW * 0.25f, 9700, WaterZ + 2.f), 60.f, 160, 480.f);
+	bFollowGround = true;
+	for (int32 i = 0; i < 60; ++i)   // rocks in the stream: the water breaks white on them
+	{
+		const float S = R.FRandRange(60.f, 170.f);
+		AddMeshI(RockMeshes[R.RandRange(0, 5)], FVector(GorgeX + R.FRandRange(-0.4f, 0.4f) * WaterW, R.FRandRange(-9500.f, 9500.f), -S * 0.45f), FVector(S, S, S), R.FRandRange(0.f, 360.f), true, EFit::Uniform);
+	}
+	// banks: flowers (purple, white), lavender, reeds and ferns
+	for (int32 i = 0; i < 70; ++i)
+	{
+		const float Side = (i % 2) ? -1.f : 1.f;
+		const FVector P(GorgeX + Side * R.FRandRange(GorgeFloor + 20.f, GorgeFloor + 420.f), R.FRandRange(-9600.f, 9600.f), 0);
+		if (i % 3 == 0) Lavender(P, R.RandRange(8, 14), R);
+		else FlowerPatch(P, R.FRandRange(50.f, 120.f), R.RandRange(3, 7), 6100 + i);
+	}
+	for (int32 i = 0; i < 160; ++i)
+	{
+		const float Side = (i % 2) ? -1.f : 1.f;
+		AddMeshI(i % 3 ? FROST("SM_Grass_A") : FROST("SM_Grass_B"), FVector(GorgeX + Side * R.FRandRange(WaterW * 0.5f - 20.f, GorgeFloor + 80.f), R.FRandRange(-9600.f, 9600.f), -3.f),
+			FVector(0, 0, R.FRandRange(70.f, 120.f)), R.FRandRange(0.f, 360.f), false, EFit::Height);   // reeds right at the water
+	}
+	// a water wheel on the west bank, turning in the stream
+	{
+		const TCHAR* Wheel = FVP_MESH("buildings", "SM_BLD_waterwheel");
+		const FVector WS = MeshSize(Wheel);
+		const float WYaw = WS.Y < WS.X ? 90.f : 0.f;   // its axle across the stream
+		bFollowGround = false;
+		if (UStaticMeshComponent* WW = AddMesh(Wheel, FVector(GorgeX - WaterW * 0.5f + 60.f, 2600.f, WaterZ - 120.f), FVector(0, 0, 480), WYaw, false, EFit::Height))
+			AddSpin(WW, -28.f);
+		bFollowGround = true;
+	}
+	bFollowGround = false;
 	AddZoneBox(TEXT("water"), FVector(GorgeX, 0, GorgeBottomZ), FVector(1500, 9000, 2500));
 	// a dark tunnel low in the east wall: stone arch, black inside
 	const float TY = -2700.f, TX = GorgeX + GorgeFloor + 40.f;

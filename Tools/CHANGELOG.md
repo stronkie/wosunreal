@@ -107,3 +107,10 @@
   Gorge: shallower, the stream is visible, rock walls textured from the side, rocks sunk into the slopes, ferns,
   bushes, reeds and small pines on the walls. Paths: S-bends, plants, flowers, stones, barrels, fences along the
   edges and street lamps that light up in the evening. Golden evening light. Butterflies a bit bigger.
+- 0.5.4 (2026-12-16) Purple dusk like the painting: lavender sky, purple mist, lavender fields and twisted purple trees
+  on the meadow, purple and white flowers; darker (less glare), soft lamps whose heads hang over the road. Windmill
+  sails and water wheels turn. The river runs wild: real moving water, white foam rushing downstream, rocks with
+  breaking water, a turning water wheel, flowers / lavender / reeds on the banks (cross it only by the puzzle).
+  Clotheslines on two posts. Steps solid down to the ground. Townspeople walk their rounds through the village.
+  Elder Zooma's library and Bix's workshop stand out: arch, glowing lanterns, banners, carpet, big sign
+  (purple star for Zooma, a turning wheel for Bix).
