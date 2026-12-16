@@ -259,7 +259,7 @@ dialogues = {
                     {'text': 'Lyra, would you go to the Moon Dance with me?', 'line': 'Lyra, would you... uh... w-would you go to the Moon Dance... with me?',
                      'do': [['take', 'festival_ribbon'], say('Lyra', 'Yes. Yes, I would love to.'), say('Pip', 'WOO-HOO! I KNEW IT!'), ['glow', 'pip', '1'],
                             ['set', 'dance_yes'], ['medal', 'ch1_ask'], say('Lyra', 'Meet me at the square when the two moons are up.'),
-                            ['night'], ['travel', 'square_dance_start'], say('NOVA', 'Two full moons rising. Party protocol engaged.'), ['dialogue', 'dance']]},
+                            ['night'], ['travel', 'square_dance_start'], ['look', 'moons', '3.5'], say('NOVA', 'Two full moons rising. Party protocol engaged.'), ['dialogue', 'dance']]},
                     {'text': 'Not yet... I\'ll be right back.', 'do': []}]},
         'after_yes': {'do': [say('Lyra', 'The moons are up. Shall we dance?')],
                       'choices': [{'text': 'Let\'s dance!', 'quiet': True, 'do': [['dialogue', 'dance']]}, {'text': 'In a moment.', 'do': []}]}},

@@ -202,7 +202,12 @@ public:
 	/** Turns a placed mesh for ever (windmill sails, water wheels): round its middle, around its thinnest side. */
 	void AddSpin(UStaticMeshComponent* Mesh, float DegPerSec);
 	/** White foam and ripples drifting down a stream from A to B (Width wide, at the water height of A/B). */
-	void AddStream(const FVector& A, const FVector& B, float Width, int32 Bits, float Speed);
+	void AddStream(const FVector& A, const FVector& B, float Width, int32 Bits, float Speed,
+		const FLinearColor& Color = FLinearColor(0.92f, 0.96f, 1.f), const FVector& BitScale = FVector(0.6f, 0.35f, 0.06f));
+	/** A smooth road surface that follows the ground (GroundHeight): a ribbon along the points, soft wavy edges. */
+	void AddRibbon(const TArray<FVector>& Points, float Width, const FString& Texture, float Tile, const FLinearColor& Tint, float Above = 3.f);
+	/** A round paved place that follows the ground (the village square), with a slightly uneven edge. */
+	void AddGroundDisc(const FVector& Center, float Radius, const FString& Texture, float Tile, const FLinearColor& Tint, float Above = 2.f);
 	/** The middle of a pack mesh's box (unscaled): for meshes whose pivot is not in the middle (lamp arms ...). */
 	FVector MeshCenter(const TCHAR* Path);
 	/** Puts a material from a pack on a placed mesh (water ...). */
@@ -282,7 +287,8 @@ private:
 	UPROPERTY(Transient) TArray<TObjectPtr<UInstancedStaticMeshComponent>> SolidGround;
 	struct FSpin { TWeakObjectPtr<USceneComponent> C; FTransform Base; FVector LocalCenter; FVector Axis; float Speed = 30.f; float Angle = 0.f; };
 	TArray<FSpin> Spins;
-	struct FStream { TWeakObjectPtr<UInstancedStaticMeshComponent> Foam; FVector A, B; float Width = 200.f, Speed = 300.f; TArray<FVector> Bits; };
+	struct FStream { TWeakObjectPtr<UInstancedStaticMeshComponent> Foam; FVector A, B; float Width = 200.f, Speed = 300.f; FVector Scale = FVector(0.6f, 0.35f, 0.06f); TArray<FVector> Bits; };
+	UProceduralMeshComponent* NewSurface(const TArray<FVector>& V, const TArray<int32>& T, const FString& Texture, float Tile, const FLinearColor& Tint);
 	TArray<FStream> Streams;
 	void TickSpinsAndStreams(float Dt);
 	UMaterialInterface* TexturedMaterial(const FString& TexPath, float Tile, const FLinearColor& Tint, bool bUV = false);

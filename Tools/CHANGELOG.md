@@ -114,3 +114,10 @@
   Clotheslines on two posts. Steps solid down to the ground. Townspeople walk their rounds through the village.
   Elder Zooma's library and Bix's workshop stand out: arch, glowing lanterns, banners, carpet, big sign
   (purple star for Zooma, a turning wheel for Bix).
+- 0.5.5 (2026-12-16) Roads and the square are smooth surfaces lying on the hills (no more square steps at the edges),
+  a little road to the door of every house, more plants along the roads. The floating steps are gone. A real well
+  (posts, roof, crank, bucket on a rope). The river: no flickering water plane; deep water with rushing streaks,
+  rolling waves and white foam. The garden is full of flowers, lavender and plants. Lavender fields are real
+  lavender (stems with long purple spikes) with white daisies. Library and workshop walls: no more flicker.
+  Night is a real night (dark sky, stars, cool moonlight, clear air) and at the moon dance the camera looks up
+  at the two glowing moons.

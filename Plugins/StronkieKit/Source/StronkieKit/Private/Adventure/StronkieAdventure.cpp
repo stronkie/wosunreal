@@ -1639,6 +1639,15 @@ bool AStronkieAdventureGameMode::Exec(const TArray<TSharedPtr<FJsonValue>>& A)
 		return false;
 	}
 	if (Op == TEXT("wait")) { WaitTime = FCString::Atof(*A1); Wait = EWait::Time; return true; }
+	if (Op == TEXT("look"))
+	{
+		// ["look", spot, seconds]: the camera turns to a place (the two moons rising ...)
+		FTransform T;
+		if (Scene && Scene->FindSpot(FName(*A1), T)) { FocusPoint = T.GetLocation(); bFocusPoint = true; FocusActor.Reset(); }
+		WaitTime = A2.IsEmpty() ? 2.5f : FCString::Atof(*A2);
+		Wait = EWait::Time;
+		return true;
+	}
 	if (Op == TEXT("dialogue")) { StartNode(A1, A2.IsEmpty() ? TEXT("start") : A2); return false; }
 	if (Op == TEXT("__choices")) { ShowChoices(A1, A2); return Wait != EWait::None; }
 	if (Op == TEXT("travel"))

@@ -79,15 +79,19 @@ void AStronkieSky::SetNight(bool bNight)
 	bIsNight = bNight;
 	if (bNight)
 	{
-		Sun->SetWorldRotation(FRotator(-12.f, 200.f, 0.f));
-		Sun->SetIntensity(0.8f);
+		Sun->SetWorldRotation(FRotator(-38.f, 200.f, 0.f));   // moonlight from high up
+		Sun->SetIntensity(0.45f);
 		Sun->SetLightColor(FLinearColor(0.55f, 0.65f, 1.f));
-		SkyLight->SetIntensity(0.35f);
-		Fog->SetFogDensity(0.004f);
+		Sun->SetAtmosphereSunLight(false);                     // the sky goes dark: stars and the two moons
+		SkyLight->SetIntensity(0.3f);
+		Fog->SetFogDensity(0.0009f);
+		Fog->SetFogInscatteringColor(FLinearColor(0.05f, 0.05f, 0.12f));
 	}
 	else
 	{
 		Sun->SetWorldRotation(DaySun);
+		Sun->SetAtmosphereSunLight(true);
+		if (GetDefault<UStronkieKitSettings>()->bDuskSky) Fog->SetFogInscatteringColor(FLinearColor(0.36f, 0.26f, 0.52f));
 		Sun->SetIntensity(DayIntensity);
 		Sun->SetLightColor(DayColor);
 		SkyLight->SetIntensity(DaySkyLight);
@@ -592,7 +596,91 @@ void AStronkieWorldBuilder::AddSpin(UStaticMeshComponent* Mesh, float DegPerSec)
 	Spins.Add(S);
 }
 
-void AStronkieWorldBuilder::AddStream(const FVector& InA, const FVector& InB, float Width, int32 Count, float Speed)
+UProceduralMeshComponent* AStronkieWorldBuilder::NewSurface(const TArray<FVector>& V, const TArray<int32>& T, const FString& Texture, float Tile, const FLinearColor& Tint)
+{
+	UProceduralMeshComponent* PM = NewObject<UProceduralMeshComponent>(this, NAME_None, RF_Transient | RF_TextExportTransient);
+	PM->SetupAttachment(RootComponent);
+	PM->SetMobility(EComponentMobility::Movable);
+	PM->SetCollisionProfileName(TEXT("NoCollision"));
+	PM->SetCanEverAffectNavigation(false);
+	PM->RegisterComponent();
+	PM->SetWorldTransform(FTransform::Identity);
+	TArray<FVector> N; N.Init(FVector::UpVector, V.Num());
+	TArray<FVector2D> UV; UV.Reserve(V.Num());
+	for (const FVector& P : V) UV.Add(FVector2D(P.X / 400.f, P.Y / 400.f));
+	PM->CreateMeshSection_LinearColor(0, V, T, N, UV, TArray<FLinearColor>(), TArray<FProcMeshTangent>(), false);
+	PM->SetMaterial(0, TexturedMaterial(Texture, Tile, Tint));
+	PM->SetCastShadow(false);
+	Terrains.Add(PM);
+	return PM;
+}
+
+void AStronkieWorldBuilder::AddRibbon(const TArray<FVector>& Points, float Width, const FString& Texture, float Tile, const FLinearColor& Tint, float Above)
+{
+	if (Points.Num() < 2) return;
+	// resample every 40 cm, then a strip of quads across, 5 points wide so it bends with the ground
+	TArray<FVector> L;
+	for (int32 i = 0; i + 1 < Points.Num(); ++i)
+	{
+		const int32 N = FMath::Max(1, FMath::CeilToInt(FVector::Dist2D(Points[i], Points[i + 1]) / 40.f));
+		for (int32 k = 0; k < N; ++k) L.Add(FMath::Lerp(Points[i], Points[i + 1], (float)k / N));
+	}
+	L.Add(Points.Last());
+	const int32 Across = 5;
+	TArray<FVector> V; TArray<int32> T;
+	float Along = 0.f;
+	for (int32 i = 0; i < L.Num(); ++i)
+	{
+		if (i > 0) Along += FVector::Dist2D(L[i - 1], L[i]);
+		const FVector Dir = (L[FMath::Min(i + 1, L.Num() - 1)] - L[FMath::Max(i - 1, 0)]).GetSafeNormal2D();
+		const FVector Side(-Dir.Y, Dir.X, 0.f);
+		const float Wl = Width * 0.5f * (0.9f + 0.1f * FMath::Sin(Along / 170.f) + 0.05f * FMath::Sin(Along / 53.f));
+		const float Wr = Width * 0.5f * (0.9f + 0.1f * FMath::Cos(Along / 190.f) + 0.05f * FMath::Sin(Along / 61.f + 1.f));
+		for (int32 a = 0; a < Across; ++a)
+		{
+			const float U = (float)a / (Across - 1);   // 0 = left edge, 1 = right edge
+			const FVector P = L[i] + Side * FMath::Lerp(Wl, -Wr, U);
+			V.Add(FVector(P.X, P.Y, GroundHeight(P.X, P.Y) + Above));
+		}
+		if (i > 0)
+			for (int32 a = 0; a + 1 < Across; ++a)
+			{
+				const int32 A0 = (i - 1) * Across + a, A1 = A0 + 1, B0 = i * Across + a, B1 = B0 + 1;
+				// both windings: it does not matter which way the road runs
+				T.Append({ A0, B0, A1, A1, B0, B1, A0, A1, B0, A1, B1, B0 });
+			}
+	}
+	NewSurface(V, T, Texture, Tile, Tint);
+}
+
+void AStronkieWorldBuilder::AddGroundDisc(const FVector& C, float Radius, const FString& Texture, float Tile, const FLinearColor& Tint, float Above)
+{
+	const int32 Rings = 24, Segs = 96;
+	TArray<FVector> V; TArray<int32> T;
+	V.Add(FVector(C.X, C.Y, GroundHeight(C.X, C.Y) + Above));
+	for (int32 r = 1; r <= Rings; ++r)
+		for (int32 s = 0; s < Segs; ++s)
+		{
+			const float A = s * 2.f * PI / Segs;
+			const float Rr = Radius * r / Rings * (r == Rings ? (1.f + 0.03f * FMath::Sin(A * 7.f) + 0.015f * FMath::Sin(A * 19.f)) : 1.f);
+			const FVector P = C + FVector(FMath::Cos(A), FMath::Sin(A), 0.f) * Rr;
+			V.Add(FVector(P.X, P.Y, GroundHeight(P.X, P.Y) + Above));
+		}
+	for (int32 s = 0; s < Segs; ++s)
+	{
+		const int32 a = 1 + s, b = 1 + (s + 1) % Segs;
+		T.Append({ 0, a, b, 0, b, a });
+	}
+	for (int32 r = 1; r < Rings; ++r)
+		for (int32 s = 0; s < Segs; ++s)
+		{
+			const int32 a = 1 + (r - 1) * Segs + s, b = 1 + (r - 1) * Segs + (s + 1) % Segs, c = a + Segs, d = b + Segs;
+			T.Append({ a, c, b, b, c, d, a, b, c, b, d, c });
+		}
+	NewSurface(V, T, Texture, Tile, Tint);
+}
+
+void AStronkieWorldBuilder::AddStream(const FVector& InA, const FVector& InB, float Width, int32 Count, float Speed, const FLinearColor& Color, const FVector& BitScale)
 {
 	if (Meshes.Num() < 3 || !Meshes[2]) return;
 	UInstancedStaticMeshComponent* Foam = NewObject<UInstancedStaticMeshComponent>(this, NAME_None, RF_Transient | RF_TextExportTransient);
@@ -602,11 +690,11 @@ void AStronkieWorldBuilder::AddStream(const FVector& InA, const FVector& InB, fl
 	Foam->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Foam->SetCastShadow(false);
 	UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(BaseMaterial, this);
-	M->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.92f, 0.96f, 1.f));
+	M->SetVectorParameterValue(TEXT("Color"), Color);
 	Foam->SetMaterial(0, M);
 	Foam->RegisterComponent();
 	Foam->SetWorldTransform(FTransform::Identity);
-	FStream St; St.Foam = Foam; St.A = InA; St.B = InB; St.Width = Width; St.Speed = Speed;
+	FStream St; St.Foam = Foam; St.A = InA; St.B = InB; St.Width = Width; St.Speed = Speed; St.Scale = BitScale;
 	FRandomStream R(Count * 7 + (int32)InA.Y);
 	TArray<FTransform> T;
 	for (int32 i = 0; i < Count; ++i)
@@ -649,7 +737,7 @@ void AStronkieWorldBuilder::TickSpinsAndStreams(float Dt)
 			const float Wob = FMath::Sin(T * 2.3f + i * 1.7f);
 			const FVector P = St.A + D * Bt.X + Side * (Bt.Y * St.Width + Wob * 18.f) + FVector(0, 0, 3.f + FMath::Abs(Wob) * 4.f);
 			const float Sz = Bt.Z * (0.55f + 0.25f * FMath::Abs(FMath::Sin(T * 3.f + i)));
-			Xf.Add(FTransform(FRotator(0.f, Dir.Rotation().Yaw, 0.f), P, FVector(0.6f * Sz, 0.35f * Sz, 0.06f)));
+			Xf.Add(FTransform(FRotator(0.f, Dir.Rotation().Yaw, 0.f), P, FVector(St.Scale.X * Sz, St.Scale.Y * Sz, St.Scale.Z)));
 		}
 		F->BatchUpdateInstancesTransforms(0, Xf, true, true, true);
 	}
