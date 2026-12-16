@@ -18,6 +18,8 @@ public:
 	virtual void BeginPlay() override;
 
 private:
-	void ApplyCursor(bool bShow);
+	void ApplyCursor(int32 Want);   // 0 = game (mouse captured), 1 = pointer, 2 = free look (hidden pointer kept in the middle)
+	FVector2D FreeLookMouse(bool bOn);
 	int32 CursorState = -1;
+	int32 FreeLookSkip = 2;
 };

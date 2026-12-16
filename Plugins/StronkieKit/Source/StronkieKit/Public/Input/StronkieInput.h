@@ -69,6 +69,9 @@ public:
 
 	/** Settings (from the save: Options menu). */
 	float MouseSensitivity = 1.f;
+	/** Free mouse look measured by the player controller (pointer kept in the middle of the screen, in pixels). */
+	bool bUseScreenMouse = false;
+	FVector2D ScreenMouseDelta = FVector2D::ZeroVector;
 	bool bInvertY = false;
 
 	FStronkieInputState State;

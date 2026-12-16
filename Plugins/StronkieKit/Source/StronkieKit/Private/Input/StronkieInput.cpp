@@ -173,7 +173,8 @@ void UStronkieInput::Update(APlayerController* PC, float DeltaTime)
 
 	// ---- look
 	float MX = 0.f, MY = 0.f;
-	if (PC) PC->GetInputMouseDelta(MX, MY);
+	if (bUseScreenMouse) { MX = ScreenMouseDelta.X * 0.8f; MY = -ScreenMouseDelta.Y * 0.8f; }   // screen Y goes down
+	else if (PC) PC->GetInputMouseDelta(MX, MY);
 	FVector2D L(MX * 0.15f * MouseSensitivity, MY * 0.15f * MouseSensitivity);
 	State.bLookFromMouse = !FMath::IsNearlyZero(MX) || !FMath::IsNearlyZero(MY);
 	if (PC)
