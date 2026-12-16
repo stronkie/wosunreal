@@ -189,7 +189,7 @@ public:
 	FVector Lift(const FVector& V) const { return bFollowGround ? FVector(V.X, V.Y, V.Z + GroundHeight(V.X, V.Y)) : V; }
 	/** Real ground with hills from GroundHeight over a rectangle, Step cm between points, with collision.
 	 *  Classify(centre, normal) picks the layer (grass, path, stones, rock ...) of every little ground square. */
-	void AddTerrain(const FVector2D& Min, const FVector2D& Max, float Step, const TArray<FStronkieTerrainLayer>& Layers,
+	void AddTerrain(const FVector2D& Min, const FVector2D& Max, float Step, const TArray<FStronkieTerrainLayer>& GroundLayers,
 		TFunctionRef<int32(const FVector& Center, const FVector& Normal)> Classify);
 	/** Moves a story group (a dropped pocket watch ...) so its foot stands at NewBottom. */
 	void MoveGroup(FName Group, const FVector& NewBottom);

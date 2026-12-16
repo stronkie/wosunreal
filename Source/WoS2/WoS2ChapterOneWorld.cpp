@@ -753,7 +753,7 @@ void AWoS2ChapterOneWorld::Flower(const FVector& At, const FLinearColor& Petals,
 		AddShape(EStronkieShape::Sphere, Top + PR.RotateVector(FVector(Size * 0.36f, 0, 0)), FVector(Size * (Kind == 2 ? 0.55f : 0.5f), Size * (Kind == 2 ? 0.16f : 0.32f), 1.6f),
 			PR + FRotator(14.f, 0, 0), Petals, false);
 	}
-	AddShape(EStronkieShape::Sphere, Top + FVector(0, 0, 1.f), FVector(Size * 0.28f, Size * 0.28f, Size * 0.16f), Heart, false);
+	AddShape(EStronkieShape::Sphere, Top + FVector(0, 0, 1.f), FVector(Size * 0.28f, Size * 0.28f, Size * 0.16f), FRotator::ZeroRotator, Heart, false);
 	FlowerPoints.Add(Lift(Top + FVector(0, 0, 3.f)));
 }
 

@@ -428,10 +428,10 @@ UMaterialInterface* AStronkieWorldBuilder::TexturedMaterial(const FString& TexPa
 	return M;
 }
 
-void AStronkieWorldBuilder::AddTerrain(const FVector2D& Min, const FVector2D& Max, float Step, const TArray<FStronkieTerrainLayer>& Layers,
+void AStronkieWorldBuilder::AddTerrain(const FVector2D& Min, const FVector2D& Max, float Step, const TArray<FStronkieTerrainLayer>& GroundLayers,
 	TFunctionRef<int32(const FVector& Center, const FVector& Normal)> Classify)
 {
-	if (Layers.Num() == 0 || Step < 10.f) return;
+	if (GroundLayers.Num() == 0 || Step < 10.f) return;
 	const int32 NX = FMath::CeilToInt((Max.X - Min.X) / Step), NY = FMath::CeilToInt((Max.Y - Min.Y) / Step);
 	const int32 W = NX + 1;
 	TArray<FVector> Pos, Nrm;
@@ -447,7 +447,7 @@ void AStronkieWorldBuilder::AddTerrain(const FVector2D& Min, const FVector2D& Ma
 			Nrm[j * W + i] = FVector(-DX, -DY, 1.f).GetSafeNormal();
 		}
 	struct FSec { TArray<FVector> V, N; TArray<FVector2D> UV; TArray<int32> T; TMap<int32, int32> Map; };
-	TArray<FSec> Secs; Secs.SetNum(Layers.Num());
+	TArray<FSec> Secs; Secs.SetNum(GroundLayers.Num());
 	auto Idx = [&Pos, &Nrm](FSec& S, int32 G) -> int32
 	{
 		if (const int32* F = S.Map.Find(G)) return *F;
@@ -482,7 +482,7 @@ void AStronkieWorldBuilder::AddTerrain(const FVector2D& Min, const FVector2D& Ma
 	{
 		if (Secs[s].T.Num() == 0) continue;
 		PM->CreateMeshSection_LinearColor(s, Secs[s].V, Secs[s].T, Secs[s].N, Secs[s].UV, NoColors, NoTangents, true);
-		PM->SetMaterial(s, TexturedMaterial(Layers[s].Texture, Layers[s].Tile, Layers[s].Tint));
+		PM->SetMaterial(s, TexturedMaterial(GroundLayers[s].Texture, GroundLayers[s].Tile, GroundLayers[s].Tint));
 	}
 	PM->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
 	Terrains.Add(PM);
