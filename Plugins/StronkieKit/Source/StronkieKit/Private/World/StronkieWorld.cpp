@@ -289,6 +289,8 @@ void AStronkieWorldBuilder::ClearBuilt()
 	PackBatches.Reset();
 	for (UProceduralMeshComponent* T : Terrains) if (T) T->DestroyComponent();
 	Terrains.Reset();
+	for (UInstancedStaticMeshComponent* T : SolidGround) if (T) T->DestroyComponent();
+	SolidGround.Reset();
 	FlowerPoints.Reset(); AnimalHomes.Reset();
 	for (AActor* A : PackActors) if (A) A->Destroy();
 	PackActors.Reset(); GroupOfActor.Reset();
@@ -472,7 +474,7 @@ void AStronkieWorldBuilder::AddTerrain(const FVector2D& Min, const FVector2D& Ma
 	PM->SetupAttachment(RootComponent);
 	PM->SetMobility(EComponentMobility::Movable);
 	PM->bUseAsyncCooking = false;
-	PM->SetCollisionProfileName(TEXT("BlockAll"));
+	PM->SetCollisionProfileName(TEXT("NoCollision"));   // you walk on the solid ground blocks below (always reliable)
 	PM->SetCanEverAffectNavigation(false);
 	PM->RegisterComponent();
 	PM->SetWorldTransform(FTransform::Identity);
@@ -481,11 +483,43 @@ void AStronkieWorldBuilder::AddTerrain(const FVector2D& Min, const FVector2D& Ma
 	for (int32 s = 0; s < Secs.Num(); ++s)
 	{
 		if (Secs[s].T.Num() == 0) continue;
-		PM->CreateMeshSection_LinearColor(s, Secs[s].V, Secs[s].T, Secs[s].N, Secs[s].UV, NoColors, NoTangents, true);
+		PM->CreateMeshSection_LinearColor(s, Secs[s].V, Secs[s].T, Secs[s].N, Secs[s].UV, NoColors, NoTangents, false);
 		PM->SetMaterial(s, TexturedMaterial(GroundLayers[s].Texture, GroundLayers[s].Tile, GroundLayers[s].Tint));
 	}
-	PM->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+	PM->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Terrains.Add(PM);
+	// the solid ground: invisible blocks, each tilted like the hill under it, its top exactly on the ground
+	if (Meshes.Num() > 0 && Meshes[0])
+	{
+		UInstancedStaticMeshComponent* Solid = NewObject<UInstancedStaticMeshComponent>(this, NAME_None, RF_Transient | RF_TextExportTransient);
+		Solid->SetupAttachment(RootComponent);
+		Solid->SetMobility(EComponentMobility::Movable);
+		Solid->SetStaticMesh(Meshes[0]);
+		Solid->SetCollisionProfileName(TEXT("BlockAll"));
+		Solid->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+		Solid->SetCanEverAffectNavigation(false);
+		Solid->SetVisibility(false);
+		Solid->SetHiddenInGame(true);
+		Solid->SetCastShadow(false);
+		Solid->RegisterComponent();
+		Solid->SetWorldTransform(FTransform::Identity);
+		const float Cell = 300.f, Thick = 150.f;
+		TArray<FTransform> Blocks;
+		for (float Y = Min.Y + Cell * 0.5f; Y < Max.Y; Y += Cell)
+			for (float X = Min.X + Cell * 0.5f; X < Max.X; X += Cell)
+			{
+				const float H = GroundHeight(X, Y);
+				const float DX = (GroundHeight(X + Cell * 0.5f, Y) - GroundHeight(X - Cell * 0.5f, Y)) / Cell;
+				const float DY = (GroundHeight(X, Y + Cell * 0.5f) - GroundHeight(X, Y - Cell * 0.5f)) / Cell;
+				const FVector N = FVector(-DX, -DY, 1.f).GetSafeNormal();
+				const FQuat Q = FQuat::FindBetweenNormals(FVector::UpVector, N);
+				const float Grow = 1.f / FMath::Max(0.3f, N.Z);   // a little wider on slopes, so there are no gaps
+				Blocks.Add(FTransform(Q, FVector(X, Y, H) - N * (Thick * 0.5f), FVector(Cell * 1.04f * Grow / 100.f, Cell * 1.04f * Grow / 100.f, Thick / 100.f)));
+			}
+		Solid->AddInstances(Blocks, false, true);
+		SolidGround.Add(Solid);
+		UE_LOG(LogTemp, Log, TEXT("Stronkie terrain: %d ground blocks"), Blocks.Num());
+	}
 	Parts += Pos.Num() / 50;
 }
 

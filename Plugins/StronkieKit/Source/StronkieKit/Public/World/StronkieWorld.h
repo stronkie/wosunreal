@@ -268,6 +268,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> UVTexMaterial;
 	UPROPERTY(Transient) TMap<FString, TObjectPtr<UInstancedStaticMeshComponent>> PackBatches;
 	UPROPERTY(Transient) TArray<TObjectPtr<UProceduralMeshComponent>> Terrains;
+	UPROPERTY(Transient) TArray<TObjectPtr<UInstancedStaticMeshComponent>> SolidGround;
 	UMaterialInterface* TexturedMaterial(const FString& TexPath, float Tile, const FLinearColor& Tint);
 	int32 Parts = 0;
 	bool bBuilt = false;

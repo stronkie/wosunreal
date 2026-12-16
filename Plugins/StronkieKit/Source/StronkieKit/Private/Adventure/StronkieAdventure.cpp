@@ -1130,6 +1130,17 @@ void AStronkieAdventureGameMode::Tick(float DeltaSeconds)
 		}
 	// fell somewhere deep (the gorge): back to the last safe place
 	if (P && Wait != EWait::Fly && P->GetActorLocation().Z < -1000.f && P->GetActorLocation().Y > -30000.f) Unstuck(false);
+	// somehow under the hills: straight back up on top of the ground
+	if (P && Scene && Wait != EWait::Fly && P->GetActorLocation().Y > -30000.f)
+	{
+		const FVector L = P->GetActorLocation();
+		const float G = Scene->GroundHeight(L.X, L.Y);
+		if (L.Z - 92.f < G - 60.f && L.Z > -1000.f)
+		{
+			P->TeleportToSpot(FVector(L.X, L.Y, G + 100.f), P->GetActorRotation().Yaw);
+			UE_LOG(LogStronkie, Warning, TEXT("Player was under the ground at %s - put back on top"), *L.ToCompactString());
+		}
+	}
 	SayAge += Dt;
 	SayChars += Dt * 55.f;
 	UpdateArea(Dt);
