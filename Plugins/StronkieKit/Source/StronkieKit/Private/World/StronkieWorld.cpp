@@ -96,9 +96,9 @@ void AStronkieSky::BeginPlay()
 	if (GetDefault<UStronkieKitSettings>()->bDuskSky)
 	{
 		// dusk: low warm sun, purple-pink sky, soft violet haze (the lanterns do the rest)
-		DayPitch = -9.f; DayIntensity = 4.5f; DaySkyLight = 0.85f; DayFog = 0.0028f;
-		DayColor = FLinearColor(1.f, 0.6f, 0.42f);
-		Fog->SetFogInscatteringColor(FLinearColor(0.42f, 0.3f, 0.5f));
+		DayPitch = -7.f; DayIntensity = 6.f; DaySkyLight = 0.9f; DayFog = 0.0018f;
+		DayColor = FLinearColor(1.f, 0.62f, 0.36f);                       // golden evening sun
+		Fog->SetFogInscatteringColor(FLinearColor(0.62f, 0.42f, 0.38f));  // warm, a touch of pink
 		Fog->SetFogHeightFalloff(0.12f);
 		DaySun.Pitch = DayPitch;
 		if (!bIsNight) SetNight(false);
@@ -418,8 +418,23 @@ UStaticMeshComponent* AStronkieWorldBuilder::AddPanel(const TCHAR* Path, const F
 	return AddMesh(Path, Bottom, bThinX ? FVector(0.f, Width, Height) : FVector(Width, 0.f, Height), Yaw, bCollision, EFit::Uniform);
 }
 
-UMaterialInterface* AStronkieWorldBuilder::TexturedMaterial(const FString& TexPath, float Tile, const FLinearColor& Tint)
+UMaterialInterface* AStronkieWorldBuilder::TexturedMaterial(const FString& TexPath, float Tile, const FLinearColor& Tint, bool bUV)
 {
+	if (bUV)
+	{
+		if (!UVTexMaterial) UVTexMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/StronkieKit/M_StronkieTex.M_StronkieTex"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		FString UP = TexPath;
+		if (!UP.Contains(TEXT("."))) UP += TEXT(".") + FPaths::GetBaseFilename(UP);
+		UTexture* UT = LoadObject<UTexture>(nullptr, *UP, nullptr, LOAD_NoWarn | LOAD_Quiet);
+		if (UVTexMaterial && UT)
+		{
+			UMaterialInstanceDynamic* MU = UMaterialInstanceDynamic::Create(UVTexMaterial, this);
+			MU->SetVectorParameterValue(TEXT("Color"), Tint);
+			MU->SetTextureParameterValue(TEXT("Tex"), UT);
+			MU->SetScalarParameterValue(TEXT("UVScale"), 1.f);   // the UVs are already in tiles
+			return MU;
+		}
+	}
 	FString TP = TexPath;
 	if (!TP.IsEmpty() && !TP.Contains(TEXT("."))) TP += TEXT(".") + FPaths::GetBaseFilename(TP);
 	UTexture* Tex = TP.IsEmpty() ? nullptr : LoadObject<UTexture>(nullptr, *TP, nullptr, LOAD_NoWarn | LOAD_Quiet);
@@ -450,12 +465,17 @@ void AStronkieWorldBuilder::AddTerrain(const FVector2D& Min, const FVector2D& Ma
 		}
 	struct FSec { TArray<FVector> V, N; TArray<FVector2D> UV; TArray<int32> T; TMap<int32, int32> Map; };
 	TArray<FSec> Secs; Secs.SetNum(GroundLayers.Num());
-	auto Idx = [&Pos, &Nrm](FSec& S, int32 G) -> int32
+	int32 SecIndex = 0;
+	auto Idx = [&Pos, &Nrm, &GroundLayers, &SecIndex](FSec& S, int32 G) -> int32
 	{
 		if (const int32* F = S.Map.Find(G)) return *F;
 		const int32 N = S.V.Add(Pos[G]);
 		S.N.Add(Nrm[G]);
-		S.UV.Add(FVector2D(Pos[G].X / 400.f, Pos[G].Y / 400.f));
+		const FStronkieTerrainLayer& Ly = GroundLayers[SecIndex];
+		const float T = FMath::Max(10.f, Ly.Tile);
+		if (Ly.bSide)   // walls: the texture seen from the side (from X or from Y, whichever faces it)
+			S.UV.Add(FMath::Abs(Nrm[G].X) > FMath::Abs(Nrm[G].Y) ? FVector2D(Pos[G].Y / T, -Pos[G].Z / T) : FVector2D(Pos[G].X / T, -Pos[G].Z / T));
+		else S.UV.Add(FVector2D(Pos[G].X / T, Pos[G].Y / T));
 		S.Map.Add(G, N);
 		return N;
 	};
@@ -465,7 +485,8 @@ void AStronkieWorldBuilder::AddTerrain(const FVector2D& Min, const FVector2D& Ma
 			const int32 A = j * W + i, B = A + 1, C = A + W, D = C + 1;   // B: +X, C: +Y
 			const FVector Ctr = (Pos[A] + Pos[B] + Pos[C] + Pos[D]) * 0.25f;
 			const FVector Nm = (Nrm[A] + Nrm[B] + Nrm[C] + Nrm[D]).GetSafeNormal();
-			FSec& S = Secs[FMath::Clamp(Classify(Ctr, Nm), 0, Secs.Num() - 1)];
+			SecIndex = FMath::Clamp(Classify(Ctr, Nm), 0, Secs.Num() - 1);
+			FSec& S = Secs[SecIndex];
 			// Unreal draws the side where the corners go clockwise: (A, C, B) and (B, C, D) face up
 			const int32 a = Idx(S, A), b = Idx(S, B), c = Idx(S, C), d = Idx(S, D);
 			S.T.Append({ a, c, b, b, c, d });
@@ -484,7 +505,7 @@ void AStronkieWorldBuilder::AddTerrain(const FVector2D& Min, const FVector2D& Ma
 	{
 		if (Secs[s].T.Num() == 0) continue;
 		PM->CreateMeshSection_LinearColor(s, Secs[s].V, Secs[s].T, Secs[s].N, Secs[s].UV, NoColors, NoTangents, false);
-		PM->SetMaterial(s, TexturedMaterial(GroundLayers[s].Texture, GroundLayers[s].Tile, GroundLayers[s].Tint));
+		PM->SetMaterial(s, TexturedMaterial(GroundLayers[s].Texture, GroundLayers[s].Tile, GroundLayers[s].Tint, GroundLayers[s].bSide));
 	}
 	PM->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Terrains.Add(PM);
@@ -549,7 +570,8 @@ bool AStronkieWorldBuilder::FitTransform(UStaticMesh* M, const FVector& Bottom, 
 	else
 	{
 		float U = 1e9f;
-		for (int32 a = 0; a < 3; ++a) if (Size[a] > 0.f) U = FMath::Min(U, Size[a] / Ext[a]);
+		if (Size.X > 0.f && Size.Y <= 0.f && Size.Z <= 0.f) U = Size.X / FMath::Max(Ext.X, Ext.Y);   // only a length: the longest side on the ground
+		else for (int32 a = 0; a < 3; ++a) if (Size[a] > 0.f) U = FMath::Min(U, Size[a] / Ext[a]);
 		if (U > 1e8f) U = 1.f;
 		S = FVector(U);
 		if (Fit == EFit::Stretch) for (int32 a = 0; a < 3; ++a) if (Size[a] > 0.f) S[a] = Size[a] / Ext[a];
@@ -625,7 +647,8 @@ UStaticMeshComponent* AStronkieWorldBuilder::AddMesh(const TCHAR* Path, const FV
 	else
 	{
 		float U = 1e9f;
-		for (int32 a = 0; a < 3; ++a) if (Size[a] > 0.f) U = FMath::Min(U, Size[a] / Ext[a]);
+		if (Size.X > 0.f && Size.Y <= 0.f && Size.Z <= 0.f) U = Size.X / FMath::Max(Ext.X, Ext.Y);   // only a length: the longest side on the ground
+		else for (int32 a = 0; a < 3; ++a) if (Size[a] > 0.f) U = FMath::Min(U, Size[a] / Ext[a]);
 		if (U > 1e8f) U = 1.f;
 		S = FVector(U);
 		if (Fit == EFit::Stretch) for (int32 a = 0; a < 3; ++a) if (Size[a] > 0.f) S[a] = Size[a] / Ext[a];

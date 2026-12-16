@@ -22,7 +22,7 @@ class UStaticMeshComponent;
 class UProceduralMeshComponent;
 
 /** One ground layer of AddTerrain: a texture (tiled in world space every Tile cm) and a tint. */
-struct FStronkieTerrainLayer { FString Texture; float Tile = 500.f; FLinearColor Tint = FLinearColor::White; };
+struct FStronkieTerrainLayer { FString Texture; float Tile = 500.f; FLinearColor Tint = FLinearColor::White; bool bSide = false; /* steep walls: texture from the side */ };
 
 UENUM(BlueprintType)
 enum class EStronkieShape : uint8
@@ -269,7 +269,7 @@ private:
 	UPROPERTY(Transient) TMap<FString, TObjectPtr<UInstancedStaticMeshComponent>> PackBatches;
 	UPROPERTY(Transient) TArray<TObjectPtr<UProceduralMeshComponent>> Terrains;
 	UPROPERTY(Transient) TArray<TObjectPtr<UInstancedStaticMeshComponent>> SolidGround;
-	UMaterialInterface* TexturedMaterial(const FString& TexPath, float Tile, const FLinearColor& Tint);
+	UMaterialInterface* TexturedMaterial(const FString& TexPath, float Tile, const FLinearColor& Tint, bool bUV = false);
 	int32 Parts = 0;
 	bool bBuilt = false;
 };

@@ -257,6 +257,10 @@ private:
 	TWeakObjectPtr<AActor> RunActor;
 	FVector RunFrom = FVector::ZeroVector, RunTo = FVector::ZeroVector;
 	float RunT = 0.f, RunDur = 1.f;
+	// what the camera looks at during an event
+	TWeakObjectPtr<AActor> FocusActor;
+	FVector FocusPoint = FVector::ZeroVector;
+	bool bFocusPoint = false;
 	bool bStartIntro = false;
 	TSharedPtr<SHorizontalBox> InvBox;
 	TSharedPtr<SVerticalBox> ChoiceBox;

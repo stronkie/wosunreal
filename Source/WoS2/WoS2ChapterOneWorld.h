@@ -42,6 +42,9 @@ private:
 	void Path(const TArray<FVector>& Points, float Width = 420.f);
 	void Mounds(const FVector& C, float Radius, int32 Count, bool bSnow = false);
 	void Terrain();
+	void DecoratePaths();
+	/** How far below the ground at P a rock of size S must start so no side of it floats (slopes!). */
+	float Bury(const FVector& P, float S) const;
 	void Flower(const FVector& At, const FLinearColor& Petals, float Height, float Size, int32 Kind);
 	void FlowerPatch(const FVector& C, float Radius, int32 Count, int32 FSeed);
 	void Lavender(const FVector& At, int32 Stems, FRandomStream& R);

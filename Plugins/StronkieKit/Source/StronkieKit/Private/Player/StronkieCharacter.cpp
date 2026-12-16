@@ -223,9 +223,13 @@ void AStronkieCharacter::Tick(float DeltaTime)
 		}
 		CR.Yaw = FRotator::NormalizeAxis(CR.Yaw + Look.X);
 		CR.Pitch = FRotator::NormalizeAxis(CR.Pitch) + Look.Y;   // mouse / stick up = look up
-		// adventure: A / D (left / right) turn, they do not step sideways
+		// adventure free look: Q / E turn too (A / D step sideways)
 		const bool bAdventure = Kit->bAdventureCursor && !bPointer;
-		if (bAdventure && !FMath::IsNearlyZero(In.Move.X)) CR.Yaw = FRotator::NormalizeAxis(CR.Yaw + In.Move.X * 110.f * DeltaTime);
+		if (bAdventure)
+		{
+			if (Kit->GetInput()->IsDown(EKeys::Q)) CR.Yaw = FRotator::NormalizeAxis(CR.Yaw - 110.f * DeltaTime);
+			if (Kit->GetInput()->IsDown(EKeys::E)) CR.Yaw = FRotator::NormalizeAxis(CR.Yaw + 110.f * DeltaTime);
+		}
 		CR.Pitch = FMath::Clamp(CR.Pitch, bThirdPerson ? -65.f : -80.f, bThirdPerson ? 60.f : 80.f);
 
 		// joystick players have no look stick: the camera slowly swings behind the walking player
@@ -249,7 +253,7 @@ void AStronkieCharacter::Tick(float DeltaTime)
 			bUseControllerRotationYaw = bFaceLook;
 		}
 		AddMovementInput(Fwd, In.Move.Y);
-		if (!bAdventure) AddMovementInput(Right, In.Move.X);   // adventure: only W / S walk
+		AddMovementInput(Right, In.Move.X);
 
 		// point and click walking (keys / stick take over at once)
 		if (bHasTarget)

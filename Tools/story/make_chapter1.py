@@ -393,6 +393,7 @@ story = {
         {'name': 'Crystal Cave', 'spot': 'cave_c', 'radius': 3200, 'music': 'cave.mod'},
         {'name': 'The Gorge', 'spot': 'gorge_c', 'radius': 2200, 'music': 'gorge.mod'},
         {'name': 'Village Square', 'spot': 'square_c', 'radius': 4200, 'music': 'village.mod', 'night_music': 'moondance.mod',
+         'enter_radius': 1500,   # the rabbit comes when you are in the middle of the square
          # the White Rabbit: once, the first time you come to the square
          'enter': [rule(cond=['!rabbit_event', '!got_watch'], do=[
              ['set', 'rabbit_event'], ['set', 'rabbit_here'], ['sfx', 'rabbit_late'],

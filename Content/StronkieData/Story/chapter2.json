@@ -3441,6 +3441,7 @@
    "radius": 4200,
    "music": "village.mod",
    "night_music": "moondance.mod",
+   "enter_radius": 1500,
    "enter": [
     {
      "if": [

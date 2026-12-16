@@ -75,6 +75,7 @@ void AWoS2ChapterOneWorld::Build_Implementation()
 	Ledge();
 	IceCave();
 	Temple();
+	DecoratePaths(); // lamps, plants and little things along every path
 	Wilderness();   // trees, plants, rocks, mountains: last, so they keep clear of everything above
 	PlayerStart = Lift(FVector(-9500, 0, 120));
 	PlayerStartYaw = 0.f;
@@ -87,7 +88,7 @@ namespace
 {
 	// the hilly part of the world (outside it the land is flat and far away)
 	const float TMinX = -20000.f, TMaxX = 24000.f, TMinY = -16000.f, TMaxY = 20000.f;
-	const float GorgeX = 10750.f, GorgeRim = 1300.f, GorgeFloor = 150.f, GorgeBottomZ = -1350.f;
+	const float GorgeX = 10750.f, GorgeRim = 1300.f, GorgeFloor = 330.f, GorgeBottomZ = -650.f;
 	// house places: where, size, terrace height (some higher, some lower)
 	struct FHouseSite { FVector At; float Size; int32 Variant; float Level; };
 	const FHouseSite HouseSites[10] = {
@@ -164,7 +165,7 @@ void AWoS2ChapterOneWorld::Terrain()
 	L.Add({ TexGrass, 650.f, GrassTint });                                   // 0 grass
 	L.Add({ TexGravel, 300.f, Gravel });                                     // 1 path
 	L.Add({ TexPaving, 260.f, Paving });                                     // 2 square
-	L.Add({ TexCliff, 700.f, FLinearColor(0.85f, 0.8f, 0.78f) });            // 3 rock
+	L.Add({ TexCliff, 650.f, FLinearColor(0.82f, 0.76f, 0.72f), true });      // 3 rock (texture from the side: no stripes)
 	L.Add({ TexDirt, 260.f, FLinearColor(0.62f, 0.46f, 0.34f) });            // 4 soil
 	// bounding boxes of the paths, for speed
 	TArray<FBox2D> PB;
@@ -215,6 +216,92 @@ void AWoS2ChapterOneWorld::Terrain()
 
 // ----------------------------------------------------------------- helpers
 
+float AWoS2ChapterOneWorld::Bury(const FVector& P, float S) const
+{
+	// the ground under the middle minus the lowest ground under the rock's edge
+	const float H0 = GroundHeight(P.X, P.Y);
+	float Lo = H0;
+	for (int32 k = 0; k < 8; ++k)
+	{
+		const FVector E = P + FRotator(0, k * 45.f, 0).Vector() * S * 0.45f;
+		Lo = FMath::Min(Lo, GroundHeight(E.X, E.Y));
+	}
+	return H0 - Lo;
+}
+
+void AWoS2ChapterOneWorld::DecoratePaths()
+{
+	// along every path: grass tufts, ferns, little flowers and stones on both edges, now and then a barrel,
+	// a fence piece or a signpost - and street lamps that light up in the evening
+	FRandomStream R(31337);
+	static const TCHAR* const Props[6] = { FVP_MESH("props/container", "SM_PROP_barrel_01"), FVP_MESH("props/natural", "SM_PROP_hay_04"),
+		FVP_MESH("props/construction", "SM_PROP_fence_v01_02"), FVP_MESH("props/container", "SM_PROP_box_02"), FVP_MESH("props/natural", "SM_PROP_stone_02"),
+		FVP_MESH("props/natural", "SM_PROP_PLANT_pot_v3_02") };
+	static const float PropH[6] = { 90.f, 110.f, 120.f, 60.f, 60.f, 90.f };
+	auto SpotFree = [this](const FVector& P, float Rad)
+	{
+		for (const FVector4& C : Clear) if (FVector::DistSquared2D(P, FVector(C.X, C.Y, 0)) < FMath::Square(C.Z + Rad)) return false;
+		return FMath::Abs(P.X - GorgeX) > GorgeRim + 100.f || FMath::Abs(P.Y) > 13000.f;
+	};
+	int32 Lamps = 0;
+	for (int32 p = 0; p < PathLines.Num(); ++p)
+	{
+		const TArray<FVector>& L = PathLines[p];
+		const float Half = PathWidths[p] * 0.5f;
+		float Along = 0.f, NextLamp = 500.f, NextProp = R.FRandRange(600.f, 1400.f);
+		int32 LampSide = (p % 2) ? 1 : -1;
+		for (int32 i = 1; i + 1 < L.Num(); ++i)
+		{
+			Along += FVector::Dist2D(L[i - 1], L[i]);
+			const FVector Dir = (L[i + 1] - L[i - 1]).GetSafeNormal2D();
+			const FVector Side(-Dir.Y, Dir.X, 0.f);
+			// plants on both edges, every metre a little something
+			for (int32 s = -1; s <= 1; s += 2)
+			{
+				const FVector E = L[i] + Side * s * (Half + R.FRandRange(10.f, 110.f)) + Dir * R.FRandRange(-40.f, 40.f);
+				if (!SpotFree(E, 30.f) || R.FRand() < 0.25f) continue;
+				const float Roll = R.FRand();
+				if (Roll < 0.55f)
+				{
+					const FPlant& Pl = PickPlant(R, false);
+					AddMeshI(Pl.Mesh, E, FVector(0, 0, R.FRandRange(Pl.Min, Pl.Max) * 0.8f), R.FRandRange(0.f, 360.f), false, EFit::Height);
+				}
+				else if (Roll < 0.7f)
+				{
+					const float S = R.FRandRange(25.f, 70.f);
+					AddMeshI(RockMeshes[R.RandRange(0, 5)], E - FVector(0, 0, S * 0.35f), FVector(S, S, S), R.FRandRange(0.f, 360.f), false, EFit::Uniform);
+				}
+				else if (Roll < 0.8f) FlowerPatch(E, 45.f, R.RandRange(2, 5), 40000 + i * 3 + p * 1000 + (s > 0));
+			}
+			// a lamp every 12 - 15 metres, on alternating sides
+			if (Along >= NextLamp)
+			{
+				const FVector LP = L[i] + Side * LampSide * (Half + 90.f);
+				if (SpotFree(LP, 80.f) && Lamps < 70)
+				{
+					Lamp(LP, Side.Rotation().Yaw + (LampSide > 0 ? 180.f : 0.f));
+					++Lamps;
+					LampSide = -LampSide;
+					NextLamp = Along + R.FRandRange(1200.f, 1500.f);
+				}
+				else NextLamp = Along + 200.f;
+			}
+			// now and then a barrel, a hay bale, a fence piece, a pot ...
+			if (Along >= NextProp)
+			{
+				const int32 K = R.RandRange(0, 5);
+				const FVector PP = L[i] + Side * (R.FRand() < 0.5f ? -1.f : 1.f) * (Half + R.FRandRange(80.f, 160.f));
+				if (SpotFree(PP, 90.f))
+				{
+					AddMesh(Props[K], PP, FVector(0, 0, PropH[K] * R.FRandRange(0.85f, 1.15f)), K == 2 ? Dir.Rotation().Yaw + R.FRandRange(-8.f, 8.f) : R.FRandRange(0.f, 360.f), K != 5 && K != 4, EFit::Height);
+					KeepClear(PP, 70.f);
+				}
+				NextProp = Along + R.FRandRange(800.f, 1800.f);
+			}
+		}
+	}
+}
+
 bool AWoS2ChapterOneWorld::IsClear(const FVector& P, float Margin) const
 {
 	if (FMath::Abs(P.X - GorgeX) < GorgeRim + 150.f && FMath::Abs(P.Y) < 13000.f) return false;   // the gorge
@@ -248,6 +335,21 @@ void AWoS2ChapterOneWorld::Path(const TArray<FVector>& Points, float Width)
 		}
 	}
 	Dense.Add(Points.Last());
+	// extra S-bends: a gentle wave sideways along the whole path (not at the very ends, they must meet their places)
+	{
+		float Along = 0.f, Total = 0.f;
+		for (int32 i = 1; i < Dense.Num(); ++i) Total += FVector::Dist2D(Dense[i - 1], Dense[i]);
+		TArray<FVector> Wavy = Dense;
+		for (int32 i = 1; i + 1 < Dense.Num(); ++i)
+		{
+			Along += FVector::Dist2D(Dense[i - 1], Dense[i]);
+			const FVector Dir = (Dense[i + 1] - Dense[i - 1]).GetSafeNormal2D();
+			const FVector Side(-Dir.Y, Dir.X, 0.f);
+			const float Fade = FMath::Clamp(FMath::Min(Along, Total - Along) / 500.f, 0.f, 1.f);
+			Wavy[i] = Dense[i] + Side * Fade * (140.f * FMath::Sin(Along / 700.f + Points[0].X * 0.001f) + 45.f * FMath::Sin(Along / 260.f));
+		}
+		Dense = Wavy;
+	}
 	PathLines.Add(Dense);
 	PathWidths.Add(Width);
 	// stone steps where the path is steep
@@ -345,7 +447,7 @@ void AWoS2ChapterOneWorld::ScatterRocks(const FVector& C, float Radius, int32 Co
 		const float S = R.FRandRange(MinSize, MaxSize);
 		if (!IsClear(P, S * 0.5f)) continue;
 		++i;
-		if (!AddMeshI(RockMeshes[R.RandRange(0, 5)], FVector(P.X, P.Y, C.Z - S * R.FRandRange(0.25f, 0.4f)), FVector(S, S, S), R.FRandRange(0.f, 360.f), bCollision, EFit::Uniform, R.FRandRange(-12.f, 12.f), R.FRandRange(-12.f, 12.f)))
+		if (!AddMeshI(RockMeshes[R.RandRange(0, 5)], FVector(P.X, P.Y, C.Z - Bury(P, S) - S * R.FRandRange(0.1f, 0.25f)), FVector(S, S, S), R.FRandRange(0.f, 360.f), bCollision, EFit::Uniform, R.FRandRange(-12.f, 12.f), R.FRandRange(-12.f, 12.f)))
 		{
 			BeginTexture(TexRock, 300.f);
 			AddSphere(FVector(P.X, P.Y, C.Z), FVector(S, S * 0.8f, S * 0.6f), RockTint, bCollision);
@@ -594,7 +696,7 @@ void AWoS2ChapterOneWorld::Square()
 	Spot(TEXT("square_c"), 0, 0);
 	Spot(TEXT("pip_square"), 450, -400, 0, -120);
 	Spot(TEXT("rabbit_square"), -300, -1500, 0, 160);
-	Spot(TEXT("rabbit_enter"), -3300, -2350, 0, 60);    // the White Rabbit comes from behind the house in the south-west ...
+	Spot(TEXT("rabbit_enter"), -3150, -2300, 0, 60);    // the White Rabbit comes from behind the house in the south-west ...
 	Spot(TEXT("rabbit_exit"), -4300, 2150, 0, 120);     // ... and runs off behind the house in the north-west
 	Spot(TEXT("dance"), 0, -1100);
 	Spot(TEXT("square_dance_start"), 300, -1500, 0, 120);
@@ -925,13 +1027,14 @@ void AWoS2ChapterOneWorld::Gorge()
 	// rocks sit IN the slopes, a stream runs along the bottom between wet stones, a dark tunnel in the east wall
 	FRandomStream R(5150);
 	// rocks buried in both walls, overlapping
-	for (int32 i = 0; i < 170; ++i)
+	for (int32 i = 0; i < 150; ++i)
 	{
 		const float Y = R.FRandRange(-10500.f, 10500.f);
 		const float Side = R.FRand() < 0.5f ? -1.f : 1.f;
 		const float DX = R.FRandRange(GorgeFloor + 120.f, GorgeRim - 60.f);
-		const float S = DX > GorgeRim - 350.f ? R.FRandRange(500.f, 1000.f) : R.FRandRange(300.f, 800.f);
-		const FVector P(GorgeX + Side * DX, Y, -S * 0.45f);   // nearly half in the ground
+		const float S = DX > GorgeRim - 350.f ? R.FRandRange(350.f, 700.f) : R.FRandRange(180.f, 520.f);
+		const FVector P0(GorgeX + Side * DX, Y, 0.f);
+		const FVector P(P0.X, P0.Y, -Bury(P0, S) - S * 0.15f);   // sunk into the slope: no side floats
 		if (FMath::Abs(Y) < 500.f && DX > GorgeRim - 500.f) continue;   // keep the zip line posts free
 		AddMeshI(DX > GorgeRim - 350.f ? CliffMeshes[R.RandRange(0, 3)] : RockMeshes[R.RandRange(0, 5)], P, FVector(S, S, S), R.FRandRange(0.f, 360.f), true, EFit::Uniform,
 			R.FRandRange(-20.f, 20.f), R.FRandRange(-20.f, 20.f));
@@ -942,14 +1045,29 @@ void AWoS2ChapterOneWorld::Gorge()
 		const float Y = R.FRandRange(-9600.f, 9600.f);
 		const float Side = R.FRand() < 0.5f ? -1.f : 1.f;
 		const float S = R.FRandRange(35.f, 140.f);
-		AddMeshI(RockMeshes[R.RandRange(0, 5)], FVector(GorgeX + Side * R.FRandRange(110.f, 260.f), Y, -S * 0.35f), FVector(S, S, S), R.FRandRange(0.f, 360.f), false, EFit::Uniform);
-		if (i % 3 == 0) AddMeshI(FROST("SM_Fern_A"), FVector(GorgeX + Side * R.FRandRange(200.f, 420.f), Y + 60.f, 0), FVector(0, 0, R.FRandRange(50.f, 90.f)), R.FRandRange(0.f, 360.f), false, EFit::Height);
+		const FVector WS(GorgeX + Side * R.FRandRange(250.f, 380.f), Y, 0);
+		AddMeshI(RockMeshes[R.RandRange(0, 5)], WS - FVector(0, 0, Bury(WS, S) + S * 0.2f), FVector(S, S, S), R.FRandRange(0.f, 360.f), false, EFit::Uniform);
+	}
+	// green walls: ferns, bushes, grass and little trees clinging to the slopes, reeds by the stream
+	for (int32 i = 0; i < 520; ++i)
+	{
+		const float Y = R.FRandRange(-10500.f, 10500.f);
+		const float Side = R.FRand() < 0.5f ? -1.f : 1.f;
+		const float DX = R.FRandRange(GorgeFloor - 80.f, GorgeRim + 250.f);
+		const FVector P(GorgeX + Side * DX, Y, -4.f);
+		if (FMath::Abs(Y) < 350.f && DX > GorgeRim - 300.f) continue;
+		const float Roll = R.FRand();
+		if (DX < GorgeFloor + 60.f) AddMeshI(Roll < 0.5f ? FROST("SM_Grass_A") : FROST("SM_Grass_B"), P, FVector(0, 0, R.FRandRange(50.f, 90.f)), R.FRandRange(0.f, 360.f), false, EFit::Height);   // reeds
+		else if (Roll < 0.45f) AddMeshI(Roll < 0.22f ? FROST("SM_Fern_A") : FROST("SM_Fern_C"), P, FVector(0, 0, R.FRandRange(60.f, 120.f)), R.FRandRange(0.f, 360.f), false, EFit::Height, R.FRandRange(-15.f, 15.f), R.FRandRange(-15.f, 15.f));
+		else if (Roll < 0.7f) AddMeshI(Roll < 0.58f ? FROST("SM_Bush_A") : FROST("SM_Bush_B"), P, FVector(0, 0, R.FRandRange(90.f, 180.f)), R.FRandRange(0.f, 360.f), false, EFit::Height);
+		else if (Roll < 0.93f) AddMeshI(FVP_MESH("environment", "SM_ENV_PLANT_grass_village"), P, FVector(0, 0, R.FRandRange(40.f, 70.f)), R.FRandRange(0.f, 360.f), false, EFit::Height);
+		else AddMeshI(PineMeshes[R.RandRange(0, 5)], P - FVector(0, 0, 20.f), FVector(0, 0, R.FRandRange(350.f, 700.f)), R.FRandRange(0.f, 360.f), false, EFit::Height);
 	}
 	// the stream (a real water surface along the bottom)
 	const bool bOld = bFollowGround;
 	bFollowGround = false;   // absolute heights from here: the water, the cable, the tunnel
-	AddBox(FVector(GorgeX, 0, GorgeBottomZ + 22.f), FVector(270, 19400, 6), Water, FRotator::ZeroRotator, false);
-	for (int32 i = 0; i < 26; ++i) AddWater(FVector(GorgeX, -9000.f + i * 720.f, GorgeBottomZ + 30.f), 250.f, Water * 1.1f, 4.f);   // ripples
+	AddBox(FVector(GorgeX, 0, GorgeBottomZ + 22.f), FVector(2.f * GorgeFloor - 120.f, 19400, 6), Water, FRotator::ZeroRotator, false);
+	for (int32 i = 0; i < 26; ++i) AddWater(FVector(GorgeX + ((i % 2) ? 70.f : -70.f), -9000.f + i * 720.f, GorgeBottomZ + 30.f), 380.f, Water * 1.1f, 4.f);   // ripples
 	AddZoneBox(TEXT("water"), FVector(GorgeX, 0, GorgeBottomZ), FVector(1500, 9000, 2500));
 	// a dark tunnel low in the east wall: stone arch, black inside
 	const float TY = -2700.f, TX = GorgeX + GorgeFloor + 40.f;

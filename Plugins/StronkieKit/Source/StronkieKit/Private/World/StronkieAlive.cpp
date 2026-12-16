@@ -157,6 +157,7 @@ void AStronkieAlive::BeginPlay()
 			MakePart(Hinge, 2, FVector(-1.8f, s * 2.4f, -0.05f), FVector(3.8f, 4.2f, 0.25f), Col)->SetRelativeRotation(FRotator(0.f, s * 25.f, 0.f)); // hind wing
 			FlyWings.Add(Hinge);
 		}
+		Pivot->SetRelativeScale3D(FVector(1.8f));   // wingspan about 20 cm: small, but you see them
 		Pivot->SetVisibility(false, true);
 		Flies.Add(Pivot);
 		FFly F; F.Phase = FMath::FRand() * 6.f; FlyData.Add(F);
@@ -537,6 +538,7 @@ void AStronkieAlive::BuildAnimals()
 		}
 		Animals.Add(A);
 	}
+	UE_LOG(LogTemp, Log, TEXT("Stronkie Alive: %d animals, %d flowers for butterflies"), Animals.Num(), Scene->FlowerPoints.Num());
 }
 
 void AStronkieAlive::TickAnimals(float Dt, const FVector& P)

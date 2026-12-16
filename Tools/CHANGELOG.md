@@ -101,3 +101,9 @@
   bucket and rope. Library: real door in the wall (walk through it), paintings and bookshelves flush on the walls,
   purple tile floor. Bix's Workshop rebuilt clean. Moonflower Garden: real flowers (stem, leaves, petals) and
   lavender growing out of brown soil. Real butterflies, walking chickens and rabbits. Dusk sky, lanterns lit.
+- 0.5.3 (2026-12-16) Solid ground (no falling through), free mouse look that always works, Q / E turn, A / D strafe.
+  The camera turns to every event (who speaks, who runs, what drops). The White Rabbit comes when you reach the middle
+  of the square. The giant thing on the square was a clothesline 30 times too big: fixed (all "length" sizes).
+  Gorge: shallower, the stream is visible, rock walls textured from the side, rocks sunk into the slopes, ferns,
+  bushes, reeds and small pines on the walls. Paths: S-bends, plants, flowers, stones, barrels, fences along the
+  edges and street lamps that light up in the evening. Golden evening light. Butterflies a bit bigger.

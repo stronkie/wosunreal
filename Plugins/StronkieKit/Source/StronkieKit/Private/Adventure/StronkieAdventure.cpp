@@ -995,6 +995,28 @@ void AStronkieAdventureGameMode::Tick(float DeltaSeconds)
 
 	AStronkieCharacter* P = Player();
 	if (P) P->bControlsLocked = IsBusy();
+	// events: the camera turns to what happens (who speaks, who runs, what drops)
+	if (P && IsBusy() && Wait != EWait::Fly && Wait != EWait::Dance && Wait != EWait::Card)
+	{
+		FVector Tgt = FVector::ZeroVector;
+		bool bTgt = false;
+		if (Wait == EWait::Run && RunActor.IsValid()) { Tgt = RunActor->GetActorLocation() + FVector(0, 0, 35.f); bTgt = true; }
+		else if (bFocusPoint) { Tgt = FocusPoint; bTgt = true; }
+		else if (FocusActor.IsValid()) { Tgt = FocusActor->GetActorLocation() + FVector(0, 0, 35.f); bTgt = true; }
+		APlayerController* PCF = UGameplayStatics::GetPlayerController(this, 0);
+		if (bTgt && PCF && PCF->PlayerCameraManager)
+		{
+			const FVector Cam = PCF->PlayerCameraManager->GetCameraLocation();
+			FRotator Want = (Tgt - Cam).Rotation();
+			Want.Pitch = FMath::Clamp(FRotator::NormalizeAxis(Want.Pitch), -55.f, 40.f);
+			FRotator CR = PCF->GetControlRotation();
+			CR.Pitch = FRotator::NormalizeAxis(CR.Pitch);
+			CR = FMath::RInterpTo(CR, Want, Dt, 4.5f);
+			CR.Roll = 0.f;
+			PCF->SetControlRotation(CR);
+		}
+	}
+	else if (!IsBusy()) { FocusActor.Reset(); bFocusPoint = false; }
 	UStronkieInput* In = K->GetInput();
 	RememberPosition(Dt);
 	// stuck? hold the right stick in (R3, or both sticks) - or F9 - for 3 seconds: back to the last safe place
@@ -1154,6 +1176,18 @@ void AStronkieAdventureGameMode::UpdateArea(float Dt)
 	AStronkieCharacter* P = Player();
 	const TArray<TSharedPtr<FJsonValue>>* Areas = nullptr;
 	if (!P || !Story->TryGetArrayField(TEXT("areas"), Areas)) return;
+	// story events that start when you come close to the middle of a place ("enter" + "enter_radius")
+	if (!IsBusy() && Wait != EWait::Fly)
+		for (const auto& AV : *Areas)
+		{
+			const TSharedPtr<FJsonObject> A = AV->AsObject();
+			double ER = 0.0;
+			FTransform T;
+			if (!A.IsValid() || !A->TryGetNumberField(TEXT("enter_radius"), ER) || !Scene->FindSpot(FName(*JField(A, TEXT("spot"))), T)) continue;
+			if (FVector::Dist2D(T.GetLocation(), P->GetActorLocation()) > ER) continue;
+			const TSharedPtr<FJsonValue> Enter = A->TryGetField(TEXT("enter"));
+			if (Enter.IsValid() && RunRules(Enter, FString())) break;
+		}
 	for (const auto& AV : *Areas)
 	{
 		const TSharedPtr<FJsonObject> A = AV->AsObject();
@@ -1176,7 +1210,7 @@ void AStronkieAdventureGameMode::UpdateArea(float Dt)
 			}
 			// story events when you come into a place ("enter": rules, e.g. the White Rabbit runs past once)
 			const TSharedPtr<FJsonValue> Enter = A->TryGetField(TEXT("enter"));
-			if (Enter.IsValid() && Wait != EWait::Fly) RunRules(Enter, FString());
+			if (Enter.IsValid() && Wait != EWait::Fly && !A->HasField(TEXT("enter_radius"))) RunRules(Enter, FString());
 		}
 		return;
 	}
@@ -1503,6 +1537,14 @@ bool AStronkieAdventureGameMode::Exec(const TArray<TSharedPtr<FJsonValue>>& A)
 		SayName = A1; SayText = A2; SayPortrait = SpeakerPortrait(A1);
 		SayChars = 0.f; SayAge = 0.f;
 		if (NpcDefs.Contains(A1.ToLower())) FaceNpc(A1.ToLower());
+		// the camera looks at whoever speaks (characters are found by id or by their name)
+		{
+			FString Id = NpcDefs.Contains(A1.ToLower()) ? A1.ToLower() : FString();
+			if (Id.IsEmpty())
+				for (const auto& ND : NpcDefs)
+					if (ND.Value.IsValid() && JField(ND.Value, TEXT("name")).Equals(A1, ESearchCase::IgnoreCase)) { Id = ND.Key; break; }
+			if (AActor* Sp = Id.IsEmpty() ? nullptr : NpcActor(Id)) if (Sp->IsHidden() == false) { FocusActor = Sp; bFocusPoint = false; }
+		}
 		Wait = EWait::Say;
 		return true;
 	}
@@ -1559,6 +1601,7 @@ bool AStronkieAdventureGameMode::Exec(const TArray<TSharedPtr<FJsonValue>>& A)
 		float Z = At.Z;
 		if (TraceGround(At, Z)) At.Z = Z;
 		if (Scene) Scene->MoveGroup(FName(*A1), At + FVector(0, 0, 1.f));
+		FocusPoint = At; bFocusPoint = true;   // the camera looks at what fell
 		if (AStronkieHotspot* H = Hotspots.FindRef(A1)) H->SetActorLocation(At + FVector(0, 0, 30.f));
 		return false;
 	}
